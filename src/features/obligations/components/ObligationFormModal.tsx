@@ -386,6 +386,20 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     onClose()
   }
 
+  // Lock background scroll & handle Escape while modal is open
+  React.useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose])
+
   // Consistent input styling classes across the entire modal
   const inputClass =
     'w-full h-11 px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/40 transition cursor-text'
@@ -394,12 +408,20 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="obligation-form-modal-title"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md"
+      >
         <div className="w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col">
           {/* Header */}
           <div className="flex justify-between items-center px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-800 flex-shrink-0">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-white">
+              <h2
+                id="obligation-form-modal-title"
+                className="text-lg sm:text-xl font-bold text-white"
+              >
                 {isEditing
                   ? 'Editar Obligación Financiera'
                   : isCloning
@@ -599,11 +621,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                   <div>
                     <div className="flex items-center h-6 mb-1.5">
-                      <label className="block text-xs font-medium text-slate-300">
+                      <label
+                        htmlFor="obl-exp-detail"
+                        className="block text-xs font-medium text-slate-300"
+                      >
                         Detalle / Descripción
                       </label>
                     </div>
                     <input
+                      id="obl-exp-detail"
                       type="text"
                       value={detail}
                       onChange={e => setDetail(e.target.value)}
@@ -621,13 +647,17 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   >
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-exp-amount"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           {expenseCadence === 'MOMENTARY'
                             ? 'Monto a Pagar (CLP)'
                             : 'Monto Mensual Estimado (CLP)'}
                         </label>
                       </div>
                       <input
+                        id="obl-exp-amount"
                         type="number"
                         min={0}
                         value={installmentAmount || ''}
@@ -641,11 +671,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                     {expenseCadence === 'FIXED_MONTHS' && (
                       <div>
                         <div className="flex items-center h-6 mb-1.5">
-                          <label className="block text-xs font-medium text-teal-300">
+                          <label
+                            htmlFor="obl-exp-months"
+                            className="block text-xs font-medium text-teal-300"
+                          >
                             Cantidad de Meses
                           </label>
                         </div>
                         <input
+                          id="obl-exp-months"
                           type="number"
                           min={2}
                           max={60}
@@ -661,12 +695,16 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                     <div>
                       <div className="flex items-center justify-between h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-exp-due-day"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           {expenseCadence === 'MOMENTARY'
                             ? 'Día de Pago / Vencimiento'
                             : 'Día de Pago Mensual'}
                         </label>
                         <select
+                          aria-label="Regla de día de pago"
                           value={dueRuleKind}
                           onChange={e =>
                             setDueRuleKind(e.target.value as 'FIXED_DAY' | 'LAST_BUSINESS_DAY')
@@ -680,6 +718,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                       {dueRuleKind === 'FIXED_DAY' ? (
                         <div className="space-y-2">
                           <input
+                            id="obl-exp-due-day"
                             type="number"
                             min={1}
                             max={31}
@@ -693,6 +732,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                               Si cae en fin de semana/feriado:
                             </span>
                             <select
+                              aria-label="Ajuste por fin de semana o feriado"
                               value={dueRuleShift}
                               onChange={e =>
                                 setDueRuleShift(
@@ -715,11 +755,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-exp-start-date"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           {expenseCadence === 'MOMENTARY' ? 'Fecha del Compromiso' : 'Fecha Inicio'}
                         </label>
                       </div>
                       <input
+                        id="obl-exp-start-date"
                         type="date"
                         value={startDate}
                         onChange={e => setStartDate(e.target.value)}
@@ -779,11 +823,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                 <div className="space-y-4">
                   <div>
                     <div className="flex items-center h-6 mb-1.5">
-                      <label className="block text-xs font-medium text-slate-300">
+                      <label
+                        htmlFor="obl-debt-detail"
+                        className="block text-xs font-medium text-slate-300"
+                      >
                         Detalle / Descripción
                       </label>
                     </div>
                     <input
+                      id="obl-debt-detail"
                       type="text"
                       value={detail}
                       onChange={e => setDetail(e.target.value)}
@@ -795,11 +843,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-total"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Monto Total Deuda (CLP)
                         </label>
                       </div>
                       <input
+                        id="obl-debt-total"
                         type="number"
                         min={0}
                         value={totalAmount || ''}
@@ -812,11 +864,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-installment"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Monto por Cuota (CLP)
                         </label>
                       </div>
                       <input
+                        id="obl-debt-installment"
                         type="number"
                         min={0}
                         value={installmentAmount || ''}
@@ -829,12 +885,16 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-rate"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Tasa Anual / CAE %{' '}
-                          <span className="text-[10px] text-slate-500 font-normal">(Opcional)</span>
+                          <span className="text-[10px] text-slate-400 font-normal">(Opcional)</span>
                         </label>
                       </div>
                       <input
+                        id="obl-debt-rate"
                         type="number"
                         step="0.01"
                         min={0}
@@ -853,11 +913,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-total-inst"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Total Cuotas
                         </label>
                       </div>
                       <input
+                        id="obl-debt-total-inst"
                         type="number"
                         min={1}
                         max={600}
@@ -870,11 +934,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-emerald-400">
+                        <label
+                          htmlFor="obl-debt-paid-inst"
+                          className="block text-xs font-medium text-emerald-400"
+                        >
                           Cuotas Pagadas
                         </label>
                       </div>
                       <input
+                        id="obl-debt-paid-inst"
                         type="number"
                         min={0}
                         max={totalInstallments - 1}
@@ -886,11 +954,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-current-inst"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Próxima Cuota (Actual)
                         </label>
                       </div>
                       <input
+                        id="obl-debt-current-inst"
                         type="number"
                         min={1}
                         max={totalInstallments}
@@ -906,10 +978,14 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                     <div>
                       <div className="flex items-center justify-between h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-due-day"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Día de Pago
                         </label>
                         <select
+                          aria-label="Regla de día de pago"
                           value={dueRuleKind}
                           onChange={e =>
                             setDueRuleKind(e.target.value as 'FIXED_DAY' | 'LAST_BUSINESS_DAY')
@@ -923,6 +999,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                       {dueRuleKind === 'FIXED_DAY' ? (
                         <div className="space-y-2">
                           <input
+                            id="obl-debt-due-day"
                             type="number"
                             min={1}
                             max={31}
@@ -936,6 +1013,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                               Si cae en fin de semana/feriado:
                             </span>
                             <select
+                              aria-label="Ajuste por fin de semana o feriado"
                               value={dueRuleShift}
                               onChange={e =>
                                 setDueRuleShift(
@@ -959,11 +1037,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-debt-start-date"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Fecha Inicio (Cuota 1)
                         </label>
                       </div>
                       <input
+                        id="obl-debt-start-date"
                         type="date"
                         value={startDate}
                         onChange={e => setStartDate(e.target.value)}

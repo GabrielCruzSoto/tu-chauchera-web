@@ -2,7 +2,7 @@
 
 **Última actualización:** 25 de septiembre de 2026  
 **Versión del documento:** 1.0.0  
-**Dominio principal:** https://tu-chauchera.cl  
+**Dominio principal:** https://tu-chauchera-prod.web.app  
 **Canales de acceso:** Aplicación Web, Aplicación Web Progresiva (PWA) y aplicaciones cliente asociadas.
 
 ---
@@ -27,7 +27,7 @@ Tu Chauchera no es una empresa comercial, persona jurídica ni entidad bancaria 
 - **Naturaleza Jurídica:** Persona Natural / Desarrollador de Software Independiente.
 - **País de Origen y Jurisdicción:** Santiago de Chile, República de Chile.
 - **Correo Electrónico Oficial de Contacto:** tuchaucheracl@gmail.com
-- **Sitio Web Oficial:** https://tu-chauchera.cl
+- **Sitio Web Oficial:** https://tu-chauchera-prod.web.app
 
 ### 2.2 Objeto del Servicio
 Tu Chauchera es una herramienta tecnológica interactiva orientada a la organización, control y planificación de las finanzas domésticas y personales. Entre sus herramientas se incluye el registro voluntario de ingresos, egresos, metas de ahorro, compromisos periódicos (obligaciones y deudas), cuotas de tarjetas de crédito y matrices de proyección de liquidez mensual.
@@ -135,7 +135,7 @@ Actualmente, el acceso a Tu Chauchera es gratuito y de libre disposición para f
 
 El Usuario se compromete a hacer un uso lícito, diligente y de buena fe de la Plataforma. En particular, queda prohibido:
 1. **Actividades Ilegales:** Utilizar la Plataforma para registrar, planificar o encubrir actividades vinculadas al lavado de activos, financiamiento del terrorismo, fraude electrónico, estafas o cualquier ilícito sancionado por la legislación penal chilena o internacional.
-2. **Ataques Informáticos y Vulneraciones:** Ejecutar ataques de denegación de servicio (DoS/DDoS), inyecciones de código malicioso (*cross-site scripting*, inyecciones de payload en JSON), sondeos no autorizados de seguridad (*port scanning*) o intentos de desestabilizar la infraestructura de distribución (CDN/Vercel).
+2. **Ataques Informáticos y Vulneraciones:** Ejecutar ataques de denegación de servicio (DoS/DDoS), inyecciones de código malicioso (*cross-site scripting*, inyecciones de payload en JSON), sondeos no autorizados de seguridad (*port scanning*) o intentos de desestabilizar la infraestructura de distribución (CDN / Firebase Hosting).
 3. **Ingeniería Inversa Malintencionada:** Descompilar, realizar ingeniería inversa o extraer código con el objeto de crear plataformas fraudulentas que suplanten la identidad del Servicio (*phishing*).
 4. **Automatizaciones Abusivas:** Implementar robots, spiders, scripts automatizados o herramientas de *scraping* que saturen las APIs de terceros (Google OAuth y Google Drive) o generen sobrecargas injustificadas.
 
@@ -153,7 +153,7 @@ EN LA MÁXIMA MEDIDA PERMITIDA POR LA LEGISLACIÓN APLICABLE, EL SERVICIO SE ENT
 El Usuario reconoce que el software no es infalible y que el Servicio se presta de forma gratuita y descentralizada. Por tanto, **el Desarrollador (Gabriel Cruz Soto) NO será civil, penal ni patrimonialmente responsable, bajo ninguna circunstancia, por:**
 1. **Pérdida o Daño de Datos:** Pérdida, alteración, corrupción, sincronización fallida o inaccesibilidad de la información financiera respaldada en Google Drive o guardada en el navegador local, sin importar la causa técnica.
 2. **Olvido de Clave de Cifrado:** Daños derivados de la imposibilidad de desbloquear la información debido al olvido de la Clave Maestra o PIN por parte del Usuario.
-3. **Fallas en Proveedores de Infraestructura Externa:** Interrupciones, caídas de servicio, cambios de políticas, bloqueos de cuentas o fallos técnicos imputables a Google LLC (Google Identity Services, Google Drive API) o Vercel Inc. (red de distribución de contenidos y hosting).
+3. **Fallas en Proveedores de Infraestructura Externa:** Interrupciones, caídas de servicio, cambios de políticas, bloqueos de cuentas o fallos técnicos imputables a Google LLC (Google Identity Services, Google Drive API y Firebase Hosting sobre Google Cloud Platform).
 4. **Vulneraciones en el Dispositivo del Usuario:** Acceso no autorizado, sustracción de información o malware resultante de falta de higiene digital, virus, keyloggers o brechas de seguridad en el sistema operativo, navegador o dispositivo físico del Usuario.
 5. **Decisiones Económicas del Usuario:** Pérdidas comerciales, lucro cesante, pagos de intereses, multas bancarias o endeudamiento derivados de la interpretación o uso de los cómputos de la aplicación.
 
@@ -162,8 +162,7 @@ El Usuario reconoce que el software no es infalible y que el Servicio se presta 
 ## 10. SERVICIOS, ENLACES Y CONDICIONES DE TERCEROS
 
 La Plataforma interactúa directamente con servicios y componentes tecnológicos provistos por terceros:
-- **Google LLC:** Proveedor del motor de autenticación (Google Sign-In) y del almacenamiento remoto (Google Drive API). El uso de dichos servicios está sujeto de manera adicional a los [Términos de Servicio de Google](https://policies.google.com/terms) y su respectiva Política de Privacidad.
-- **Vercel Inc.:** Proveedor de la red de entrega de contenido (CDN) y alojamiento del código compilado de la aplicación web.
+- **Google LLC:** Proveedor del motor de autenticación (Google Sign-In), del almacenamiento remoto (Google Drive API) y de la red de entrega de contenido y alojamiento estático (Firebase Hosting / Google Cloud Platform). El uso de dichos servicios está sujeto de manera adicional a los [Términos de Servicio de Google](https://policies.google.com/terms) y su respectiva Política de Privacidad.
 
 El Desarrollador no ejerce control sobre la infraestructura técnica ni sobre las políticas comerciales o de privacidad de tales terceros.
 
@@ -184,7 +183,7 @@ El Desarrollador podrá revisar y actualizar estas Condiciones cuando sea necesa
 ### 12.1 Terminación por Voluntad del Usuario
 El Usuario puede cesar el uso de la Plataforma en cualquier momento sin necesidad de aviso previo ni penalidad alguna. Para eliminar todo rastro operativo de la aplicación, el Usuario puede ejecutar por su cuenta:
 1. **Cierre de Sesión:** Hacer clic en "Cerrar sesión" dentro del menú de la Plataforma.
-2. **Borrado Local:** Limpiar los datos de navegación, almacenamiento local e IndexedDB asociados a `tu-chauchera.cl` desde la configuración de su navegador web.
+2. **Borrado Local:** Limpiar los datos de navegación, almacenamiento local e IndexedDB asociados a `tu-chauchera-prod.web.app` desde la configuración de su navegador web.
 3. **Eliminación Remota:** Acceder a la configuración de su cuenta de Google (Seguridad -> Administrar aplicaciones de terceros con acceso a la cuenta), revocar el acceso a "Tu Chauchera" y optar por eliminar los datos de la aplicación guardados en Google Drive.
 
 ### 12.2 Suspensión por Incumplimiento
@@ -217,4 +216,4 @@ Para cualquier consulta legal, sugerencia, informe de incidencia técnica o inqu
 - **Titular Responsable:** Gabriel Cruz Soto
 - **Correo Electrónico Oficial:** [tuchaucheracl@gmail.com](mailto:tuchaucheracl@gmail.com)
 - **Asunto Recomendado:** *Consulta Legal / Condiciones del Servicio - Tu Chauchera*
-- **Sitio Web:** [https://tu-chauchera.cl](https://tu-chauchera.cl)
+- **Sitio Web:** [https://tu-chauchera-prod.web.app](https://tu-chauchera-prod.web.app)

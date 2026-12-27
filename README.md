@@ -15,7 +15,7 @@ Aplicación web para la gestión financiera personal, control de ingresos, gasto
 - **Auth:** Google OAuth 2.0
 - **Almacenamiento:** Google Drive (`appDataFolder`) con cifrado AES-256-GCM
 - **Tests:** Vitest + Testing Library
-- **Deploy:** Vercel
+- **Deploy:** Firebase Hosting
 
 ---
 

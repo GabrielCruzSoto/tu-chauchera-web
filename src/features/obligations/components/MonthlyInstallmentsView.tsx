@@ -260,9 +260,10 @@ export const MonthlyInstallmentsView: React.FC = () => {
           >
             ←
           </button>
-          <h2 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
+          <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
+            <span className="sr-only">Flujos y Cuotas </span>
             {currentPeriod}
-          </h2>
+          </h1>
           <button
             onClick={handleNextMonth}
             aria-label="Mes siguiente"
@@ -357,29 +358,37 @@ export const MonthlyInstallmentsView: React.FC = () => {
       )}
 
       {/* View Switcher: Cuotas vs Ventanas de Pago */}
-      <div className="flex border-b border-slate-800 gap-4 text-xs font-semibold">
+      <div
+        role="tablist"
+        aria-label="Vistas de flujos y cuotas"
+        className="flex border-b border-slate-800 gap-4 text-xs font-semibold"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={subTab === 'LIST'}
           onClick={() => setSubTab('LIST')}
-          className={`pb-2.5 px-1 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+          className={`min-h-[44px] pb-2.5 px-1 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
             subTab === 'LIST'
               ? 'border-emerald-500 text-emerald-400'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <span>📋</span>
+          <span aria-hidden="true">📋</span>
           <span>Listado de Cuotas</span>
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={subTab === 'WINDOWS'}
           onClick={() => setSubTab('WINDOWS')}
-          className={`pb-2.5 px-1 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+          className={`min-h-[44px] pb-2.5 px-1 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
             subTab === 'WINDOWS'
               ? 'border-emerald-500 text-emerald-400'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <span>🎯</span>
+          <span aria-hidden="true">🎯</span>
           <span>Ventanas de Pago & Salud Financiera</span>
         </button>
       </div>
@@ -391,23 +400,28 @@ export const MonthlyInstallmentsView: React.FC = () => {
           {/* Search & Filter Toolbar */}
           <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-slate-900/40 p-3 rounded-2xl border border-slate-800/80">
             <div className="relative flex-1">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm">
+              <span
+                aria-hidden="true"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+              >
                 🔍
               </span>
               <input
                 type="text"
+                aria-label="Buscar por obligación, categoría o detalle"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Buscar por obligación, categoría, detalle..."
-                className="w-full h-10 pl-9 pr-3.5 bg-slate-950/80 border border-slate-800 rounded-xl text-white text-xs placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 transition"
+                className="w-full min-h-[44px] sm:h-10 pl-9 pr-3.5 bg-slate-950/80 border border-slate-800 rounded-xl text-white text-xs placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
               />
             </div>
 
             {/* Filter Buttons */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
+                type="button"
                 onClick={() => setStatusFilter('ALL')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
                   statusFilter === 'ALL'
                     ? 'bg-slate-800 text-white border-slate-700 shadow-sm'
                     : 'text-slate-400 border-transparent hover:bg-slate-800/50'
@@ -416,36 +430,39 @@ export const MonthlyInstallmentsView: React.FC = () => {
                 Todas ({monthInstallments.length})
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('PENDING')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
                   statusFilter === 'PENDING'
                     ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
                     : 'text-slate-400 border-transparent hover:bg-slate-800/50'
                 }`}
               >
-                <span>⏳</span>
+                <span aria-hidden="true">⏳</span>
                 <span>No Pagadas ({pendingCount})</span>
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('PAID')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
                   statusFilter === 'PAID'
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
                     : 'text-slate-400 border-transparent hover:bg-slate-800/50'
                 }`}
               >
-                <span>✅</span>
+                <span aria-hidden="true">✅</span>
                 <span>Pagadas ({paidCount})</span>
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('OVERDUE')}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap flex items-center gap-1 ${
                   statusFilter === 'OVERDUE'
                     ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 shadow-sm'
                     : 'text-slate-400 border-transparent hover:bg-slate-800/50'
                 }`}
               >
-                <span>⚠️</span>
+                <span aria-hidden="true">⚠️</span>
                 <span>Vencidas ({overdueCount})</span>
               </button>
             </div>
@@ -454,10 +471,13 @@ export const MonthlyInstallmentsView: React.FC = () => {
           {/* Table of Installments */}
           {monthInstallments.length === 0 ? (
             <div className="p-8 sm:p-12 text-center rounded-2xl bg-slate-900/40 border border-slate-800/60 backdrop-blur-xl">
-              <div className="text-3xl mb-2">🗓️</div>
-              <h3 className="text-base font-medium text-slate-300">
-                No hay cuotas programadas para {currentPeriod}
-              </h3>
+              <div className="text-3xl mb-2" aria-hidden="true">
+                🗓️
+              </div>
+              <h2 className="text-base font-medium text-slate-300">
+                No hay cuotas programadas para{' '}
+                <span className="whitespace-nowrap">{currentPeriod}</span>
+              </h2>
             </div>
           ) : filteredInstallments.length === 0 ? (
             <div className="p-8 sm:p-12 text-center rounded-2xl bg-slate-900/40 border border-slate-800/60 backdrop-blur-xl space-y-3">

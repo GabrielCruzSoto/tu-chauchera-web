@@ -31,7 +31,7 @@ Thumbs.db
 
 # Test coverage
 coverage/
-.vercel
+.firebase/
 .playwright-mcp/
 videos/
 # SonarQube

@@ -160,6 +160,21 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
     setNewAddLastFour('')
   }, [editingAccount, isOpen])
 
+  // Lock background scroll and close on Escape when open
+  useEffect(() => {
+    if (!isOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen, onClose])
+
   if (!isOpen) return null
 
   const handleAddPlasticLocal = () => {
@@ -257,10 +272,18 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
       : null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cc-account-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    >
       <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
-        <div className="p-6 border-b border-slate-800 flex justify-between items-center">
-          <h3 className="text-xl font-bold text-white flex items-center gap-2">
+        <div className="p-5 sm:p-6 border-b border-slate-800 flex justify-between items-center">
+          <h3
+            id="cc-account-modal-title"
+            className="text-lg sm:text-xl font-bold text-white flex items-center gap-2"
+          >
             💳 {editingAccount ? 'Modificar Tarjeta de Crédito' : 'Nueva Tarjeta de Crédito'}
           </h3>
           <button
@@ -422,7 +445,7 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
                   Habilita compras y cupo separado en dólares
                 </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
+              <label className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] cursor-pointer">
                 <input
                   id="intl-toggle"
                   type="checkbox"
@@ -430,24 +453,28 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
                   onChange={e => setHasInternationalLimit(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-500"></div>
+                <div className="w-11 h-6 bg-slate-700 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 rounded-full peer relative peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-500"></div>
               </label>
             </div>
 
             {hasInternationalLimit && (
               <div className="pt-2 border-t border-slate-700/50 space-y-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label
+                    htmlFor="cc-account-intl-limit"
+                    className="block text-xs font-medium text-slate-300 mb-1"
+                  >
                     Límite Internacional (USD)
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-400 text-sm">$</span>
+                    <span className="absolute left-3 top-2.5 text-slate-400 text-sm">$</span>
                     <input
+                      id="cc-account-intl-limit"
                       type="number"
                       placeholder="ej. 1500"
                       value={internationalLimitUSD}
                       onChange={e => setInternationalLimitUSD(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-7 pr-3 py-2 text-white text-sm focus:outline-none focus:border-sky-500"
+                      className="w-full min-h-[44px] bg-slate-800 border border-slate-700 rounded-lg pl-7 pr-3 py-2 text-white text-sm focus:outline-none focus:border-sky-500"
                     />
                   </div>
                 </div>
@@ -614,24 +641,29 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
 
             <div className="grid grid-cols-5 gap-2 pt-2 border-t border-slate-700/50">
               <input
+                id="cc-account-add-holder"
                 type="text"
+                aria-label="Nombre del titular adicional"
                 placeholder="Nombre adicional"
                 value={newAddHolder}
                 onChange={e => setNewAddHolder(e.target.value)}
-                className="col-span-3 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-white text-xs"
+                className="col-span-3 min-h-[40px] bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
               />
               <input
+                id="cc-account-add-last-four"
                 type="text"
+                aria-label="Últimos 4 dígitos de la tarjeta adicional"
                 maxLength={4}
                 placeholder="4 dígitos"
                 value={newAddLastFour}
                 onChange={e => setNewAddLastFour(e.target.value)}
-                className="col-span-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-white text-xs text-center"
+                className="col-span-1 min-h-[40px] bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white text-xs text-center"
               />
               <button
                 type="button"
+                aria-label="Agregar tarjeta adicional"
                 onClick={handleAddPlasticLocal}
-                className="col-span-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold"
+                className="col-span-1 min-h-[40px] bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-sm font-semibold cursor-pointer"
                 title="Agregar adicional"
               >
                 +
@@ -643,13 +675,13 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-xl text-sm font-medium"
+              className="min-h-[44px] px-4 py-2 bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-xl text-sm font-medium cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-indigo-600/30"
+              className="min-h-[44px] px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-indigo-600/30 cursor-pointer"
             >
               Guardar Tarjeta
             </button>

@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "tu-chauchera-qa",
+    "qa": "tu-chauchera-qa",
+    "prod": "tu-chauchera-prod"
+  }
+}

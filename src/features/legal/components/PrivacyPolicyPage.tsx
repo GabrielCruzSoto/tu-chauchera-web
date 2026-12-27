@@ -45,7 +45,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
       const url =
         typeof window !== 'undefined'
           ? `${window.location.origin}/privacidad`
-          : 'https://tu-chauchera.cl/privacidad'
+          : 'https://tu-chauchera-prod.web.app/privacidad'
       await navigator.clipboard.writeText(url)
       setCopiedLink(true)
       setTimeout(() => setCopiedLink(false), 2000)
@@ -89,7 +89,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
         return (
           <code
             key={idx}
-            className="px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700/80 text-emerald-300 font-mono text-xs"
+            className="px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700/80 text-emerald-300 font-mono text-xs break-all"
           >
             {part.slice(1, -1)}
           </code>
@@ -161,7 +161,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             {currentList.map((item, idx) => (
               <li key={idx} className="flex items-start gap-2.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0" />
-                <span className="flex-1">{renderInline(item)}</span>
+                <span className="flex-1 min-w-0 break-words">{renderInline(item)}</span>
               </li>
             ))}
           </ul>,
@@ -177,7 +177,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
                 <span className="font-mono text-xs font-semibold text-emerald-400 mt-0.5 shrink-0 bg-emerald-500/10 border border-emerald-500/20 rounded px-1.5 py-0.5">
                   {idx + 1}
                 </span>
-                <span className="flex-1">{renderInline(item)}</span>
+                <span className="flex-1 min-w-0 break-words">{renderInline(item)}</span>
               </li>
             ))}
           </ol>,
@@ -198,7 +198,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
           elements.push(
             <pre
               key={`code-${index}`}
-              className="my-5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed"
+              className="my-5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto max-w-full leading-relaxed"
             >
               <code>{currentCodeBlock.join('\n')}</code>
             </pre>,
@@ -313,7 +313,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col relative selection:bg-emerald-500/30 selection:text-emerald-200">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col relative overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-200">
       {/* Ambient Lighting Orbs */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl" />
@@ -323,17 +323,17 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
 
       {/* Top Header / Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-slate-950/80 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {onBack ? (
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer whitespace-nowrap shrink-0"
                 aria-label="Volver a la aplicación"
               >
                 <svg
-                  className="w-4 h-4 text-emerald-400"
+                  className="w-4 h-4 text-emerald-400 shrink-0"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -350,10 +350,10 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             ) : (
               <a
                 href="/"
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-medium text-slate-200 transition"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-medium text-slate-200 transition whitespace-nowrap shrink-0"
               >
                 <svg
-                  className="w-4 h-4 text-emerald-400"
+                  className="w-4 h-4 text-emerald-400 shrink-0"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -371,16 +371,18 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
 
             <div className="h-4 w-px bg-slate-800 hidden sm:block" />
 
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🪙</span>
-              <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-lg shrink-0" aria-hidden="true">
+                🪙
+              </span>
+              <span className="font-bold text-sm tracking-tight text-white hidden sm:inline whitespace-nowrap">
                 Tu Chauchera
               </span>
-              <span className="text-xs text-slate-400">/ Legal</span>
+              <span className="text-xs text-slate-400 whitespace-nowrap truncate">/ Legal</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {onNavigateToTerms ? (
               <button
                 type="button"
@@ -427,11 +429,12 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyLink()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer"
+              aria-label={copiedLink ? 'Enlace copiado' : 'Copiar enlace directo'}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer whitespace-nowrap"
               title="Copiar enlace directo"
             >
               <svg
-                className="w-3.5 h-3.5 text-emerald-400"
+                className="w-3.5 h-3.5 text-emerald-400 shrink-0"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -443,14 +446,15 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
                   d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
                 />
               </svg>
-              <span>{copiedLink ? '✓ Copiado' : 'Copiar Enlace'}</span>
+              <span className="hidden sm:inline">{copiedLink ? '✓ Copiado' : 'Copiar Enlace'}</span>
+              <span className="sm:hidden">{copiedLink ? '✓' : 'Copiar'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleDownloadMarkdown}
               aria-label="Descargar documento en Markdown (.md)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-500/40 text-xs font-semibold text-white transition cursor-pointer shadow-sm shadow-emerald-950"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-500/40 text-xs font-semibold text-white transition cursor-pointer shadow-sm shadow-emerald-950 whitespace-nowrap"
               title="Descargar documento en Markdown (.md)"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -560,34 +564,40 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
           </aside>
 
           {/* Right: Rendered Markdown Content */}
-          <article className="lg:col-span-8 bg-slate-900/40 border border-slate-800/80 rounded-3xl p-6 sm:p-8 lg:p-10 backdrop-blur-xl shadow-xl shadow-slate-950/40 space-y-2">
+          <article className="lg:col-span-8 min-w-0 bg-slate-900/40 border border-slate-800/80 rounded-3xl p-5 sm:p-8 lg:p-10 backdrop-blur-xl shadow-xl shadow-slate-950/40 space-y-2">
             {renderContent()}
           </article>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500 bg-slate-950 relative z-10">
+      <footer className="border-t border-slate-800/80 py-8 text-center text-xs text-slate-400 bg-slate-950 relative z-10">
         <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>
             © {new Date().getFullYear()} Tu Chauchera. Proyecto de software libre y descentralizado.
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             {onNavigateToTerms ? (
               <button
                 type="button"
                 onClick={onNavigateToTerms}
-                className="hover:text-emerald-400 transition cursor-pointer"
+                className="min-h-[44px] inline-flex items-center px-2 hover:text-emerald-400 transition cursor-pointer"
               >
                 Condiciones del Servicio
               </button>
             ) : (
-              <a href="/terminos" className="hover:text-emerald-400 transition">
+              <a
+                href="/terminos"
+                className="min-h-[44px] inline-flex items-center px-2 hover:text-emerald-400 transition"
+              >
                 Condiciones del Servicio
               </a>
             )}
-            <span>•</span>
-            <a href="mailto:tuchaucheracl@gmail.com" className="hover:text-emerald-400 transition">
+            <span aria-hidden="true">•</span>
+            <a
+              href="mailto:tuchaucheracl@gmail.com"
+              className="min-h-[44px] inline-flex items-center px-2 hover:text-emerald-400 transition"
+            >
               Contacto Legal
             </a>
           </div>

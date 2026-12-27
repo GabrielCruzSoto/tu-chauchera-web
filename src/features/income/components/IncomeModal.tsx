@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useIncomeStore } from '../store/incomeSlice'
 import { toMoney } from '@/shared/types/money'
 import type { Income, IncomeStatus, IncomeType } from '@/shared/types/domain'
@@ -32,6 +32,19 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
   })
   const [isRecurring, setIsRecurring] = useState(false)
   const [recurringMonths, setRecurringMonths] = useState<number>(12)
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -162,16 +175,20 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
             {/* Programación de Cobro / Fecha de Pago (Sueldo) */}
             {type === 'FIXED' && (
               <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-slate-300">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label
+                    htmlFor="income-form-pay-rule"
+                    className="block text-xs font-medium text-slate-300"
+                  >
                     🗓️ Día en que Cobras
                   </label>
                   <select
+                    id="income-form-pay-rule"
                     value={payRuleKind}
                     onChange={e =>
                       setPayRuleKind(e.target.value as 'FIXED_DAY' | 'LAST_BUSINESS_DAY')
                     }
-                    className="text-[11px] bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-300 cursor-pointer"
+                    className="min-h-[36px] text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 cursor-pointer"
                   >
                     <option value="LAST_BUSINESS_DAY">Último Día Hábil (Recomendado Chile)</option>
                     <option value="FIXED_DAY">Día Fijo del Mes</option>
@@ -179,18 +196,21 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
                 </div>
                 {payRuleKind === 'FIXED_DAY' ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400">Día del mes:</span>
+                    <label htmlFor="income-form-pay-day" className="text-xs text-slate-400">
+                      Día del mes:
+                    </label>
                     <input
+                      id="income-form-pay-day"
                       type="number"
                       min={1}
                       max={31}
                       value={payDay}
                       onChange={e => setPayDay(Number(e.target.value))}
-                      className="w-20 px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono text-center"
+                      className="w-20 min-h-[36px] px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs font-mono text-center"
                     />
                   </div>
                 ) : (
-                  <p className="text-[11px] text-emerald-400/90 leading-tight">
+                  <p className="text-xs text-emerald-400/90 leading-snug">
                     💼 Se ancla automáticamente al último día hábil bancario del mes (omite fines de
                     semana y feriados).
                   </p>
@@ -255,30 +275,34 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
 
             {!incomeToEdit && type === 'FIXED' && (
               <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-300 min-h-[32px]">
+                <label className="flex items-center gap-3 cursor-pointer text-xs text-slate-300 min-h-[44px]">
                   <input
                     type="checkbox"
                     checked={isRecurring}
                     onChange={e => setIsRecurring(e.target.checked)}
-                    className="w-4 h-4 rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0 cursor-pointer"
+                    className="w-6 h-6 rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer shrink-0"
                   />
                   <span>Repetir automáticamente en meses sucesivos</span>
                 </label>
 
                 {isRecurring && (
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
+                    <label
+                      htmlFor="income-form-recurring-months"
+                      className="block text-xs text-slate-300 mb-1"
+                    >
                       Cantidad de meses a proyectar (máx 24):
                     </label>
                     <input
+                      id="income-form-recurring-months"
                       type="number"
                       min={2}
                       max={24}
                       value={recurringMonths}
                       onChange={e => setRecurringMonths(Number(e.target.value))}
-                      className="w-full min-h-[40px] px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/40 transition"
+                      className="w-full min-h-[44px] px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/40 transition"
                     />
-                    <p className="text-[10px] text-slate-500 mt-1">
+                    <p className="text-xs text-slate-400 mt-1">
                       Se crearán {recurringMonths} registros individuales editables
                       independientemente.
                     </p>
@@ -298,7 +322,7 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-semibold text-white shadow-lg cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-xs sm:text-sm font-semibold text-white shadow-lg cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               {incomeToEdit ? 'Guardar Cambios' : 'Guardar Ingreso'}
             </button>

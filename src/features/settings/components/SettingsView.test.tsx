@@ -36,7 +36,7 @@ describe('SettingsView', () => {
   it('switches to User Profile tab when clicked', () => {
     render(<SettingsView />)
 
-    const profileTabBtn = screen.getByRole('button', { name: /👤 usuario & preferencias/i })
+    const profileTabBtn = screen.getByRole('tab', { name: /👤 usuario & preferencias/i })
     fireEvent.click(profileTabBtn)
 
     expect(screen.getByText(/información de usuario & preferencias/i)).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('SettingsView', () => {
   it('switches to Storage tab when clicked', () => {
     render(<SettingsView />)
 
-    const storageTabBtn = screen.getByRole('button', { name: /💾 almacenamiento & bóveda/i })
+    const storageTabBtn = screen.getByRole('tab', { name: /💾 almacenamiento & bóveda/i })
     fireEvent.click(storageTabBtn)
 
     expect(screen.getByText(/almacenamiento & gestión de datos/i)).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('SettingsView', () => {
   it('switches to Support tab when clicked', () => {
     render(<SettingsView />)
 
-    const supportTabBtn = screen.getByRole('button', { name: /💬 soporte & ayuda/i })
+    const supportTabBtn = screen.getByRole('tab', { name: /💬 soporte & ayuda/i })
     fireEvent.click(supportTabBtn)
 
     expect(screen.getByText(/centro de ayuda & asistencia técnica/i)).toBeInTheDocument()

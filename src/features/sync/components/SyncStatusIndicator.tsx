@@ -27,22 +27,28 @@ export const SyncStatusIndicator: React.FC = () => {
     }
   }, [setOnlineStatus])
 
+  const syncedLabel = lastSyncedAt
+    ? `Última sincronización con Google Drive: ${new Date(lastSyncedAt).toLocaleString()}`
+    : 'Sincronizado con Google Drive'
+
   return (
     <div className="flex items-center gap-2 text-xs">
       {status === 'SYNCED' && (
         <div
-          title={
-            lastSyncedAt
-              ? `Última sincronización con Google Drive: ${new Date(lastSyncedAt).toLocaleString()}`
-              : 'Sincronizado con Google Drive'
-          }
-          className="flex items-center gap-2 text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 select-none cursor-default"
+          role="status"
+          aria-label={syncedLabel}
+          title={syncedLabel}
+          className="flex items-center justify-center sm:gap-2 text-emerald-400 bg-emerald-500/10 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-xl border border-emerald-500/20 select-none cursor-default min-h-[32px]"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-          <div className="flex flex-col text-left leading-none">
-            <span className="font-semibold text-[11px] hidden sm:inline">Drive Sincronizado</span>
+          <span
+            aria-hidden="true"
+            className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"
+          />
+          <span className="sr-only sm:hidden">{syncedLabel}</span>
+          <div className="hidden sm:flex flex-col text-left leading-none">
+            <span className="font-semibold text-[11px]">Drive Sincronizado</span>
             {lastSyncedAt && (
-              <span className="text-[9px] text-emerald-400/80 font-mono mt-0.5 hidden sm:inline">
+              <span className="text-[10px] text-emerald-300/90 font-mono mt-0.5">
                 {new Date(lastSyncedAt).toLocaleTimeString([], {
                   hour: '2-digit',
                   minute: '2-digit',

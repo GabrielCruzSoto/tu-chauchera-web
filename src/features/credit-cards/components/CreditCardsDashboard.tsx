@@ -40,20 +40,23 @@ export const CreditCardsDashboard: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => setIsImportModalOpen(true)}
-            className="px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 rounded-xl text-xs font-semibold border border-emerald-500/40 transition-all cursor-pointer"
+            className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 rounded-xl text-xs font-semibold border border-emerald-500/40 transition-all cursor-pointer"
           >
             📄 Importar Cartola
           </button>
           <button
+            type="button"
             onClick={() => setIsAccountModalOpen(true)}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold border border-slate-700 transition-all cursor-pointer"
+            className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold border border-slate-700 transition-all cursor-pointer"
           >
             + Nueva Tarjeta
           </button>
           <button
+            type="button"
             onClick={() => setIsPurchaseModalOpen(true)}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
+            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
           >
             + Cargar Compra
           </button>
@@ -61,22 +64,32 @@ export const CreditCardsDashboard: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-slate-800 pb-2">
+      <div
+        role="tablist"
+        aria-label="Secciones de tarjetas de crédito"
+        className="flex flex-wrap gap-2 border-b border-slate-800 pb-2"
+      >
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'CARDS'}
           onClick={() => setActiveTab('CARDS')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'CARDS'
-              ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30'
+              ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30'
               : 'text-slate-400 hover:text-white'
           }`}
         >
           💳 Mis Tarjetas y Plásticos ({accountList.length})
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'THIRD_PARTY'}
           onClick={() => setActiveTab('THIRD_PARTY')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'THIRD_PARTY'
-              ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
+              ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
               : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -208,7 +221,7 @@ export const CreditCardsDashboard: React.FC = () => {
                           setSelectedPurchasesAccount(acc)
                           setIsPurchasesModalOpen(true)
                         }}
-                        className="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-400 hover:text-indigo-300 rounded-lg text-xs font-semibold border border-indigo-500/30 transition cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[40px] sm:min-h-[34px] px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 hover:text-indigo-200 rounded-lg text-xs font-semibold border border-indigo-500/30 transition cursor-pointer flex items-center gap-1.5"
                       >
                         🛍️ Compras
                       </button>
@@ -218,12 +231,13 @@ export const CreditCardsDashboard: React.FC = () => {
                           setEditingAccount(acc)
                           setIsAccountModalOpen(true)
                         }}
-                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold border border-slate-700 transition cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[40px] sm:min-h-[34px] px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold border border-slate-700 transition cursor-pointer flex items-center gap-1.5"
                       >
                         ✏️ Modificar
                       </button>
                       <button
                         type="button"
+                        aria-label={`Eliminar tarjeta ${acc.accountName}`}
                         onClick={() => {
                           if (
                             window.confirm(
@@ -233,10 +247,10 @@ export const CreditCardsDashboard: React.FC = () => {
                             deleteAccount(acc.id)
                           }
                         }}
-                        className="px-2.5 py-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 hover:text-rose-300 rounded-lg text-xs font-semibold border border-rose-800/50 transition cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center px-2.5 py-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 hover:text-rose-300 rounded-lg text-xs font-semibold border border-rose-800/50 transition cursor-pointer"
                         title="Eliminar tarjeta"
                       >
-                        🗑️
+                        <span aria-hidden="true">🗑️</span>
                       </button>
                     </div>
                   </div>

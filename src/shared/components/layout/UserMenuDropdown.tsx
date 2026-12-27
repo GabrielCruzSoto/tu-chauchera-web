@@ -96,7 +96,7 @@ export const UserMenuDropdown: React.FC<UserMenuDropdownProps> = ({
         aria-controls={isOpen ? `${menuId}-menu` : undefined}
         aria-label={`Menú de usuario: ${user?.name ?? user?.email ?? 'Mi cuenta'}`}
         onClick={handleToggle}
-        className={`h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-2.5 border transition-all duration-200 cursor-pointer select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 shrink-0 ${
+        className={`min-h-[44px] sm:h-10 px-1.5 sm:px-3 rounded-xl flex items-center gap-1 sm:gap-2.5 border transition-all duration-200 cursor-pointer select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 shrink-0 ${
           isOpen
             ? 'bg-slate-800 border-slate-700 shadow-md ring-1 ring-emerald-500/30'
             : 'bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-slate-700/90 shadow-sm'
@@ -132,7 +132,7 @@ export const UserMenuDropdown: React.FC<UserMenuDropdownProps> = ({
         </div>
 
         {/* Chevron Icon with fluid rotation & distinct affordance */}
-        <div className="w-5 h-5 rounded-md flex items-center justify-center bg-slate-800/60 group-hover:bg-slate-700/60 transition-colors shrink-0">
+        <div className="hidden min-[360px]:flex w-5 h-5 rounded-md items-center justify-center bg-slate-800/60 group-hover:bg-slate-700/60 transition-colors shrink-0">
           <svg
             className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-200 transition-transform duration-200 ${
               isOpen ? 'rotate-180 text-emerald-400' : ''
