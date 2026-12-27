@@ -7,7 +7,7 @@ export const PRIVACY_POLICY_MD = `# POLÍTICA DE PRIVACIDAD DE "TU CHAUCHERA"
 
 **Última actualización:** 25 de septiembre de 2026
 **Versión del documento:** 1.0.0  
-**Dominio principal:** https://tu-chauchera.cl
+**Dominio principal:** https://tu-chauchera-prod.web.app
 **Canales de acceso:** Aplicación Web, Aplicación Web Progresiva (PWA) y aplicaciones cliente asociadas.
 
 ---
@@ -22,7 +22,7 @@ La Plataforma es un proyecto independiente de libre acceso orientado a la gesti�
 - **Naturaleza del Servicio:** Plataforma web independiente de libre acceso (sin fines comerciales corporativos).
 - **País y Jurisdicción:** Chile.
 - **Correo Electrónico de Contacto y Privacidad:** tuchaucheracl@gmail.com
-- **Sitio Web Oficial:** https://tu-chauchera.cl
+- **Sitio Web Oficial:** https://tu-chauchera-prod.web.app
 
 ### 1.2 Declaración de Compromiso y Principios
 Tu Chauchera ha sido concebida bajo los principios rectores de **Privacidad desde el Diseño (Privacy by Design)** y **Privacidad por Defecto (Privacy by Default)**. Entendemos que la información financiera y patrimonial pertenece a la esfera más íntima de las personas. Por ello, asumimos el compromiso inquebrantable de salvaguardar la confidencialidad, integridad y disponibilidad de su información personal y financiera, garantizando que el Usuario mantenga en todo momento la soberanía y control exclusivo sobre sus datos.
@@ -37,7 +37,7 @@ Tu Chauchera opera como una aplicación web del lado cliente (*Client-Side Appli
 - **Deber de Mantenimiento y Mitigación de Vulnerabilidades:** El Desarrollador Responsable (Gabriel Cruz Soto) asume el compromiso continuo de aplicar debida diligencia técnica para mantener la Plataforma operativa, realizar las tareas de mantenimiento necesarias en el sistema, corregir fallos o errores de programación (*bugs*) y mitigar oportunamente vulnerabilidades de seguridad conocidas en el código de la aplicación.
 - **Exención y Limitación de Responsabilidad Legal:** Atendiendo al carácter independiente y de libre acceso del Servicio, así como a su arquitectura *Client-Side* de conocimiento cero (*Zero-Knowledge*) donde los datos son cifrados y custodiados exclusivamente por el Usuario en su dispositivo y en su cuenta personal de Google Drive:
   - El Responsable **no asume responsabilidad legal, patrimonial ni indemnizatoria ante demandas, litigios o reclamaciones por pérdida, daño, corrupción o inaccesibilidad de datos** (incluyendo, entre otros, supuestos de olvido de la Contraseña Maestra por parte del Usuario, fallos de hardware local o problemas técnicos atribuibles a servicios de terceros).
-  - Asimismo, el Responsable **no es responsable legalmente ante eventuales filtraciones o accesos no autorizados a datos** derivados de vulneraciones en el entorno o dispositivo local del Usuario (malware, keyloggers, etc.), sustracción de credenciales de Google, incidentes en la infraestructura externa de proveedores (Google LLC, Vercel Inc.) o negligencia del Titular en la custodia de su clave de cifrado.
+  - Asimismo, el Responsable **no es responsable legalmente ante eventuales filtraciones o accesos no autorizados a datos** derivados de vulneraciones en el entorno o dispositivo local del Usuario (malware, keyloggers, etc.), sustracción de credenciales de Google, incidentes en la infraestructura externa de proveedores (Google LLC / Firebase Hosting) o negligencia del Titular en la custodia de su clave de cifrado.
   - La Plataforma se pone a disposición "tal cual" (*as is*) y "según disponibilidad" (*as available*), sin garantías de infalibilidad absoluta.
 
 ---
@@ -97,8 +97,8 @@ El tratamiento de los datos recopilados responde exclusivamente a propósitos di
    - Notificar modificaciones sustanciales en la presente Política de Privacidad o en las condiciones de uso de la Plataforma.
    *(Al delegarse la autenticación en Google, Tu Chauchera no envía correos de confirmación de registro ni enlaces de restablecimiento de contraseña, así como tampoco remite publicidad comercial no solicitada).*
 
-4. **Optimización técnica y analítica no invasiva:**
-   - Evaluar métricas agregadas de rendimiento del sitio (ej. tiempos de carga, latencia de renderizado mediante Vercel Speed Insights) de forma totalmente disociada y sin trazabilidad individual o comercial.
+4. **Optimización técnica y estabilidad:**
+   - Garantizar la entrega rápida y segura de los activos estáticos de la aplicación web sin trazabilidad comercial ni perfilamiento individual.
 
 > 🚫 **PROHIBICIÓN ESTRICTA DE PERFILAMIENTO COMERCIAL O VENTA DE DATOS:**  
 > Los datos patrimoniales del Usuario **NUNCA** serán utilizados para elaborar perfiles de riesgo crediticio destinados a la venta, scoring no solicitado, comercialización ante instituciones financieras, aseguradoras, empresas de cobranza ni corredores de datos (data brokers).
@@ -152,8 +152,7 @@ Queda estrictamente prohibida la venta, arriendo, cesión, intercambio o distrib
 
 ### 6.2 Proveedores de Servicios Tecnológicos Auxiliares
 Al carecer de servidores de backend o bases de datos centralizadas, Tu Chauchera se apoya exclusivamente en los siguientes proveedores tecnológicos auxiliares para posibilitar la entrega del código web y la autenticación:
-1. **Google LLC:** Proveedor de los servicios de autenticación federada (Google Sign-In / OAuth 2.0) y de almacenamiento en la nube (Google Drive API en el espacio \`appDataFolder\`). La autenticación y la gestión de permisos se rigen adicionalmente por los Términos de Servicio y la Política de Privacidad de Google LLC.
-2. **Vercel Inc.:** Plataforma proveedora del alojamiento y distribución del código estático de la aplicación web (HTML, JavaScript, CSS) mediante redes de distribución de contenido (CDN), así como de métricas técnicas de velocidad de carga (Vercel Speed Insights) procesadas de forma disociada sin recolección de datos personales identificables.
+1. **Google LLC (OAuth, Drive y Firebase Hosting):** Proveedor de los servicios de autenticación federada (Google Sign-In / OAuth 2.0), almacenamiento privado en la nube (Google Drive API en el espacio \`appDataFolder\`) y alojamiento/distribución estática (Firebase Hosting sobre Google Cloud Platform). El uso de dichos servicios se rige adicionalmente por los Términos de Servicio y la Política de Privacidad de Google LLC.
 
 ### 6.3 Requerimientos Judiciales o Gubernamentales
 Tu Chauchera únicamente revelará información personal ante una resolución u orden emanada de un tribunal de justicia de la República de Chile u organismo público competente, siempre que dicha solicitud se encuentre debidamente fundada en derecho y con arreglo a las facultades legales conferidas por el ordenamiento jurídico. Siempre que la ley y las disposiciones judiciales no lo prohíban expresamente, se notificará al Usuario sobre la existencia de dicho requerimiento.
@@ -166,7 +165,6 @@ Tu Chauchera utiliza cookies y tecnologías de almacenamiento local en el navega
 
 ### 7.1 Tipos de Tecnologías Empleadas
 - **Cookies y Almacenamiento Estrictamente Necesarios (Técnicos):** Indispensables para mantener la sesión autenticada activa, recordar el estado de desbloqueo de la interfaz durante la navegación, prevenir ataques de falsificación de peticiones en sitios cruzados (CSRF) y gestionar preferencias técnicas esenciales (como el tema oscuro/claro).
-- **Métricas de Rendimiento Agregadas (Analítica no invasiva):** Herramientas técnicas de diagnóstico (ej. Vercel Speed Insights) que registran métricas acumulativas de velocidad de renderizado (Core Web Vitals). Estas tecnologías no registran información financiera, correos electrónicos ni nombres de usuarios, y no realizan rastreo entre diferentes sitios web (cross-site tracking).
 - **Bóveda Local Cifrada (IndexedDB):** Espacio de almacenamiento local en el disco de su propio dispositivo donde reside la base de datos cifrada de sus cuentas y gastos personales.
 
 ### 7.2 Gestión y Bloqueo de Cookies
@@ -224,7 +222,7 @@ Si tiene consultas, comentarios, dudas técnicas sobre los mecanismos de cifrado
 - **Canal Principal de Privacidad y Soporte:** tuchaucheracl@gmail.com
 - **Desarrollador Responsable:** Gabriel Alejandro Cruz Soto
 - **Ubicación de Referencia:** Chile / Santiago de Chile
-- **Sitio Web Oficial:** https://tu-chauchera.cl
+- **Sitio Web Oficial:** https://tu-chauchera-prod.web.app
 
 ---
 *Este documento constituye la manifestación íntegra de la Política de Privacidad de Tu Chauchera y ha sido redactado con pleno apego a los estándares de transparencia, seguridad por diseño y respeto irrestricto a los derechos de autodeterminación informativa de los usuarios.*
