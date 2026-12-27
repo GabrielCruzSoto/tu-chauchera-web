@@ -160,10 +160,14 @@ export const CategoryManagerTab: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
           <div className="sm:col-span-6">
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            <label
+              htmlFor="category-name-input"
+              className="block text-xs font-medium text-slate-300 mb-1.5"
+            >
               Nombre de la categoría
             </label>
             <input
+              id="category-name-input"
               type="text"
               placeholder="Ej. Gimnasio, Mascotas, Streaming"
               value={nameInput}
@@ -173,21 +177,26 @@ export const CategoryManagerTab: React.FC = () => {
           </div>
 
           <div className="sm:col-span-4">
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            <span className="block text-xs font-medium text-slate-300 mb-1.5">
               Color de identificación
-            </label>
-            <div className="flex gap-1.5 flex-wrap items-center min-h-[44px]">
+            </span>
+            <div
+              role="group"
+              aria-label="Color de identificación"
+              className="grid grid-cols-5 sm:flex sm:flex-wrap gap-2 items-center min-h-[44px]"
+            >
               {Object.entries(CATEGORY_PALETTE).map(([key, opt]) => (
                 <button
                   key={key}
                   type="button"
                   title={opt.label}
                   aria-label={`Seleccionar color ${opt.label}`}
+                  aria-pressed={colorInput === key}
                   onClick={() => setColorInput(key)}
-                  className={`min-h-[32px] min-w-[32px] w-8 h-8 rounded-full ${opt.dotClass} cursor-pointer transition ${
+                  className={`min-h-[36px] min-w-[36px] w-9 h-9 rounded-full ${opt.dotClass} cursor-pointer transition justify-self-center ${
                     colorInput === key
                       ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110'
-                      : 'opacity-60 hover:opacity-100'
+                      : 'opacity-70 hover:opacity-100'
                   }`}
                 />
               ))}
@@ -197,7 +206,7 @@ export const CategoryManagerTab: React.FC = () => {
           <div className="sm:col-span-2 flex justify-end">
             <button
               type="submit"
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-semibold text-white cursor-pointer shadow transition"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-xs sm:text-sm font-semibold text-white cursor-pointer shadow transition"
             >
               {editingId ? 'Guardar' : 'Agregar'}
             </button>
@@ -241,7 +250,7 @@ export const CategoryManagerTab: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleStartEdit(cat)}
-                    className="min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer transition border border-slate-700"
+                    className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer transition border border-slate-700"
                   >
                     Editar
                   </button>
@@ -253,9 +262,9 @@ export const CategoryManagerTab: React.FC = () => {
                         ? `No se puede eliminar porque está en uso (${usageCount} obligaciones)`
                         : 'Eliminar categoría'
                     }
-                    className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer transition ${
+                    className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs font-medium rounded-lg cursor-pointer transition ${
                       usageCount > 0
-                        ? 'bg-slate-800/40 text-slate-600 border border-slate-800 cursor-not-allowed'
+                        ? 'bg-slate-800/40 text-slate-500 border border-slate-800 cursor-not-allowed'
                         : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20'
                     }`}
                   >

@@ -123,9 +123,9 @@ export const FinancialMatrix: React.FC = () => {
         {/* Tier 1: Header & View switches */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
               <span>Matriz de Consolidación Financiera</span>
-            </h2>
+            </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               Cruce interactivo de Categorías, Cuentas de Terceros y Flujo de Caja proyectado
             </p>

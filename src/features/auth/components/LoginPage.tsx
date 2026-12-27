@@ -43,13 +43,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
     setLocalError(null)
     setIsLoading(true)
 
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
     try {
-      const accessToken = await requestGoogleAccessToken(clientId)
+      const accessToken = await Promise.race([
+        requestGoogleAccessToken(clientId),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            reject(
+              new Error(
+                'No se pudo abrir el inicio de sesión de Google a tiempo. Verifica los bloqueadores de ventanas emergentes e intenta nuevamente.',
+              ),
+            )
+          }, 15_000)
+        }),
+      ])
       const profile = await fetchGoogleUserProfile(accessToken)
       setOAuthSession(profile, accessToken)
     } catch (err: unknown) {
       setLocalError(err instanceof Error ? err.message : 'Error al conectar con Google')
     } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
       setIsLoading(false)
     }
   }
@@ -99,7 +112,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
       <div className="absolute -top-32 right-1/3 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Main container */}
-      <div className="relative z-10 w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+      <main className="relative z-10 w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         {/* Left Column: Branding & Value Proposition (Visible on lg+) */}
         <div className="hidden lg:flex lg:col-span-7 flex-col justify-center space-y-8 pr-4">
           <div className="space-y-4">
@@ -115,9 +128,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 className="w-16 h-16 object-contain rounded-2xl drop-shadow-[0_0_20px_rgba(52,211,153,0.35)]"
               />
               <div>
-                <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-emerald-400 via-teal-200 to-cyan-200 bg-clip-text text-transparent">
+                <p className="text-3xl xl:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-emerald-400 via-teal-200 to-cyan-200 bg-clip-text text-transparent">
                   Tu Chauchera
-                </h1>
+                </p>
                 <p className="text-sm font-semibold tracking-wider text-slate-400 uppercase">
                   Gestión Financiera Inteligente
                 </p>
@@ -144,7 +157,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 </svg>
               </div>
               <div className="space-y-0.5">
-                <h3 className="text-sm font-semibold text-slate-100">Privacidad Local-First</h3>
+                <h2 className="text-sm font-semibold text-slate-100">Privacidad Local-First</h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   Tus datos se procesan y calculan localmente en tu navegador sin intermediarios ni
                   analíticas invasivas.
@@ -164,9 +177,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 </svg>
               </div>
               <div className="space-y-0.5">
-                <h3 className="text-sm font-semibold text-slate-100">
+                <h2 className="text-sm font-semibold text-slate-100">
                   Cifrado AES-256 de Grado Militar
-                </h3>
+                </h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   Bóveda protegida con derivación de clave PBKDF2 y cifrado simétrico; sólo tú
                   tienes la llave de acceso.
@@ -186,9 +199,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 </svg>
               </div>
               <div className="space-y-0.5">
-                <h3 className="text-sm font-semibold text-slate-100">
+                <h2 className="text-sm font-semibold text-slate-100">
                   Sincronización Directa con Google Drive
-                </h3>
+                </h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   Respaldo automático y transparente en la carpeta de datos de tu propia cuenta
                   personal de Google.
@@ -220,7 +233,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 alt="Tu Chauchera Logo"
                 className="w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain drop-shadow-[0_0_15px_rgba(52,211,153,0.3)] rounded-2xl mb-1 lg:hidden"
               />
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                 {!isAuthenticated
                   ? 'Acceder a Tu Bóveda'
                   : !isUnlocked
@@ -228,7 +241,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                       ? 'Configurar Bóveda'
                       : 'Desbloquear Bóveda'
                     : 'Bóveda Activa'}
-              </h2>
+              </h1>
               <p className="text-xs text-slate-300">
                 {!isAuthenticated
                   ? 'Inicia sesión con Google para sincronizar tus datos cifrados.'
@@ -239,8 +252,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
             </div>
 
             {(localError ?? authError) && (
-              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-medium leading-relaxed flex items-start gap-2.5">
-                <span className="shrink-0 text-rose-400">⚠️</span>
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-medium leading-relaxed flex items-start gap-2.5"
+              >
+                <span className="shrink-0 text-rose-400" aria-hidden="true">
+                  ⚠️
+                </span>
                 <span>{localError ?? authError}</span>
               </div>
             )}
@@ -315,10 +333,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+                      <label
+                        htmlFor="login-master-password"
+                        className="block text-xs font-semibold text-slate-200 mb-1.5"
+                      >
                         Crear Contraseña Maestra
                       </label>
                       <input
+                        id="login-master-password"
                         type="password"
                         value={password}
                         onChange={e => setPassword(e.target.value)}
@@ -330,10 +352,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+                      <label
+                        htmlFor="login-confirm-password"
+                        className="block text-xs font-semibold text-slate-200 mb-1.5"
+                      >
                         Confirmar Contraseña
                       </label>
                       <input
+                        id="login-confirm-password"
                         type="password"
                         value={confirmPassword}
                         onChange={e => setConfirmPassword(e.target.value)}
@@ -347,7 +373,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                     <button
                       type="submit"
                       disabled={isLoading}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold text-sm transition duration-150 cursor-pointer shadow-lg shadow-emerald-900/30 disabled:opacity-50"
+                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-semibold text-sm transition duration-150 cursor-pointer shadow-lg shadow-emerald-900/30 disabled:opacity-50"
                     >
                       {isLoading && <Spinner size="sm" color="white" />}
                       <span>
@@ -358,10 +384,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                 ) : (
                   <form onSubmit={e => void handlePasswordSubmit(e)} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-200 mb-1.5">
+                      <label
+                        htmlFor="login-unlock-password"
+                        className="block text-xs font-semibold text-slate-200 mb-1.5"
+                      >
                         Contraseña Maestra
                       </label>
                       <input
+                        id="login-unlock-password"
                         type="password"
                         value={password}
                         onChange={e => setPassword(e.target.value)}
@@ -374,7 +404,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                     <button
                       type="submit"
                       disabled={isLoading}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold text-sm transition duration-150 cursor-pointer shadow-lg shadow-emerald-900/30 disabled:opacity-50"
+                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-semibold text-sm transition duration-150 cursor-pointer shadow-lg shadow-emerald-900/30 disabled:opacity-50"
                     >
                       {isLoading && <Spinner size="sm" color="white" />}
                       <span>{isLoading ? 'Descifrando...' : 'Desbloquear Bóveda'}</span>
@@ -404,7 +434,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
             )}
           </div>
         </div>
-      </div>
+      </main>
 
       {/* Footer System & Schema Indicators */}
       <footer
@@ -434,7 +464,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
               window.dispatchEvent(new PopStateEvent('popstate'))
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition text-xs"
+          className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition text-xs"
         >
           <svg
             className="w-3.5 h-3.5 text-emerald-400"
@@ -463,7 +493,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
               window.dispatchEvent(new PopStateEvent('popstate'))
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition text-xs"
+          className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition text-xs"
         >
           <svg
             className="w-3.5 h-3.5 text-emerald-400"
@@ -484,7 +514,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
         <button
           type="button"
           onClick={() => setIsSupportOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition"
+          className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-emerald-300 shadow-sm backdrop-blur-md cursor-pointer transition text-xs"
         >
           <svg
             className="w-3.5 h-3.5 text-emerald-400"

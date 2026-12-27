@@ -129,10 +129,18 @@ export const CreditCardPurchaseModal: React.FC<CreditCardPurchaseModalProps> = (
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cc-purchase-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    >
       <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
-        <div className="p-6 border-b border-slate-800 flex justify-between items-center">
-          <h3 className="text-xl font-bold text-white flex items-center gap-2">
+        <div className="p-5 sm:p-6 border-b border-slate-800 flex justify-between items-center">
+          <h3
+            id="cc-purchase-modal-title"
+            className="text-lg sm:text-xl font-bold text-white flex items-center gap-2"
+          >
             {isEditing ? '✏️ Modificar Compra con Tarjeta' : '🛍️ Cargar Compra con Tarjeta'}
           </h3>
           <button

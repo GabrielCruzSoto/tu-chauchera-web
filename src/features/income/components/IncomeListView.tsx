@@ -55,9 +55,9 @@ export const IncomeListView: React.FC = () => {
           >
             ←
           </button>
-          <h2 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
+          <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
             Ingresos {currentPeriod}
-          </h2>
+          </h1>
           <button
             onClick={handleNextMonth}
             aria-label="Mes siguiente"
@@ -70,7 +70,7 @@ export const IncomeListView: React.FC = () => {
         <div className="flex items-center gap-3">
           <button
             onClick={handleOpenAddModal}
-            className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm shadow-lg cursor-pointer transition flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs sm:text-sm shadow-lg cursor-pointer transition flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             <span className="text-base font-bold">+</span>
             <span>Agregar Ingreso</span>
@@ -143,7 +143,7 @@ export const IncomeListView: React.FC = () => {
             role="tab"
             aria-selected={filterMode === 'ALL'}
             onClick={() => setFilterMode('ALL')}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+            className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
               filterMode === 'ALL'
                 ? 'bg-slate-800 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
@@ -155,7 +155,7 @@ export const IncomeListView: React.FC = () => {
             role="tab"
             aria-selected={filterMode === 'REAL'}
             onClick={() => setFilterMode('REAL')}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+            className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
               filterMode === 'REAL'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
@@ -167,7 +167,7 @@ export const IncomeListView: React.FC = () => {
             role="tab"
             aria-selected={filterMode === 'ESTIMATED'}
             onClick={() => setFilterMode('ESTIMATED')}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+            className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
               filterMode === 'ESTIMATED'
                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'

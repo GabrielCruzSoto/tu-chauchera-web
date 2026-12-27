@@ -142,7 +142,7 @@ const navItems = [
   {
     id: 'obligations',
     label: 'Obligaciones',
-    shortLabel: 'Obligaciones',
+    shortLabel: 'Deudas',
     shortcut: '4',
     icon: ObligationsIcon,
   },
@@ -178,6 +178,31 @@ export const App: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
+
+  // Keep document title consistent on root SPA route
+  useEffect(() => {
+    if (
+      currentPath === '/' ||
+      (currentPath !== '/privacidad' &&
+        currentPath !== '/privacy' &&
+        currentPath !== '/terminos' &&
+        currentPath !== '/terms' &&
+        currentPath !== '/condiciones')
+    ) {
+      document.title = 'Tu Chauchera — Finanzas Personales'
+    }
+  }, [currentPath])
+
+  // Lock background scroll when mobile drawer or top-level modals are open
+  useEffect(() => {
+    const hasOverlay = isMobileMenuOpen || isSupportOpen || isQuickExpenseOpen
+    if (!hasOverlay) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [isMobileMenuOpen, isSupportOpen, isQuickExpenseOpen])
 
   // Clean residual OAuth URL query params if present
   useEffect(() => {
@@ -277,8 +302,8 @@ export const App: React.FC = () => {
 
       {/* Top Navbar — Proposal 1 Segmented Control */}
       <header className="border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-4 xl:gap-6">
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <div className="max-w-[1440px] mx-auto px-2.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink">
             {/* Hamburger Button for Mobile / Tablet (<1024px) */}
             <button
               type="button"
@@ -310,25 +335,25 @@ export const App: React.FC = () => {
 
             {/* Brand Logo & Title with enhanced prominence and badge alignment */}
             <div
-              className="flex items-center gap-3 cursor-pointer select-none group"
+              className="flex items-center gap-2 sm:gap-3 cursor-pointer select-none group min-w-0"
               onClick={() => handleTabSelect('matrix')}
               role="button"
               tabIndex={0}
               onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && handleTabSelect('matrix')}
               aria-label="Ir a Matriz Consolidada"
             >
-              <div className="relative flex items-center justify-center p-1.5 rounded-xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 shadow-md group-hover:border-emerald-500/40 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.2)] transition-all duration-200">
+              <div className="relative flex items-center justify-center p-1 sm:p-1.5 rounded-xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 shadow-md group-hover:border-emerald-500/40 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.2)] transition-all duration-200 shrink-0">
                 <img
                   src="/logo.png"
                   alt="Tu Chauchera Logo"
-                  className="w-8 h-8 sm:w-8 sm:h-8 object-contain rounded-lg drop-shadow-[0_0_8px_rgba(52,211,153,0.35)] group-hover:scale-105 transition-transform"
+                  className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg drop-shadow-[0_0_8px_rgba(52,211,153,0.35)] group-hover:scale-105 transition-transform"
                 />
               </div>
-              <div className="flex flex-col whitespace-nowrap">
-                <span className="text-base sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-emerald-300 via-teal-100 to-white bg-clip-text text-transparent leading-tight group-hover:from-emerald-200 group-hover:to-white transition-all">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-emerald-300 via-teal-100 to-white bg-clip-text text-transparent leading-tight group-hover:from-emerald-200 group-hover:to-white transition-all truncate">
                   Tu Chauchera
                 </span>
-                <span className="hidden sm:inline text-[9px] text-emerald-400/90 font-mono tracking-wider font-semibold leading-tight mt-0.5">
+                <span className="hidden sm:inline text-[9px] text-emerald-400/90 font-mono tracking-wider font-semibold leading-tight mt-0.5 whitespace-nowrap">
                   LOCAL-FIRST • AES-256
                 </span>
               </div>
@@ -377,13 +402,13 @@ export const App: React.FC = () => {
           </nav>
 
           {/* Right Rail Utilities */}
-          <div className="flex items-center gap-1.5 sm:gap-2 xl:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 xl:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setIsQuickExpenseOpen(true)}
               title="Registrar Gasto Rápido (Débito/Efectivo) — Tecla G"
               aria-label="Registrar Gasto Rápido"
-              className="min-h-[36px] xl:min-h-[38px] px-2.5 xl:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500/15 to-teal-500/20 hover:from-emerald-500/25 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 hover:border-emerald-400 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm shadow-emerald-950/40 active:scale-95"
+              className="min-h-[44px] sm:min-h-[38px] min-w-[44px] sm:min-w-0 px-2 sm:px-2.5 xl:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500/15 to-teal-500/20 hover:from-emerald-500/25 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 hover:border-emerald-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm shadow-emerald-950/40 active:scale-95"
             >
               <span className="text-sm font-bold" aria-hidden="true">
                 ⚡
@@ -579,7 +604,7 @@ export const App: React.FC = () => {
       {/* Mobile Floating Bottom Dock (Ergonomía de Pulgar - Fitts' Law) */}
       <nav
         aria-label="Navegación rápida móvil"
-        className="fixed bottom-3 inset-x-3 z-40 lg:hidden max-w-md mx-auto bg-slate-950/90 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-1.5 shadow-2xl shadow-black/80 flex items-center justify-between mb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-2 sm:bottom-3 inset-x-2 sm:inset-x-3 z-40 lg:hidden max-w-md mx-auto bg-slate-950/92 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 grid grid-cols-5 gap-0.5 mb-[env(safe-area-inset-bottom)]"
       >
         {navItems.map(item => {
           const Icon = item.icon
@@ -590,16 +615,14 @@ export const App: React.FC = () => {
               onClick={() => handleTabSelect(item.id)}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex-1 min-h-[44px] flex flex-col items-center justify-center p-1 rounded-xl transition cursor-pointer ${
+              className={`min-h-[44px] flex flex-col items-center justify-center px-1 py-1 rounded-xl transition cursor-pointer ${
                 isActive
                   ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Icon className="w-4 h-4 mb-0.5" />
-              <span className="text-[10px] leading-tight truncate max-w-[48px]">
-                {item.shortLabel}
-              </span>
+              <Icon className="w-4 h-4 mb-0.5 shrink-0" />
+              <span className="text-[11px] leading-tight whitespace-nowrap">{item.shortLabel}</span>
             </button>
           )
         })}

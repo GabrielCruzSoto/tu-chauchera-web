@@ -69,11 +69,11 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
           {/* Card Email */}
           <div className="p-4 sm:p-5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-white">
                   Soporte por Correo Electrónico
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium whitespace-nowrap">
                   Atención Directa
                 </span>
               </div>
@@ -87,13 +87,13 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
               <button
                 type="button"
                 onClick={() => void handleCopyEmail()}
-                className="py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer border border-slate-700"
+                className="min-h-[44px] sm:min-h-[36px] py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer border border-slate-700"
               >
                 {copiedEmail ? '✓ Copiado' : 'Copiar Correo'}
               </button>
               <a
                 href={`mailto:${SUPPORT_EMAIL}?subject=Consulta%20Soporte%20Tu%20Chauchera`}
-                className="py-2 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition cursor-pointer shadow-sm shadow-emerald-900/40 text-center inline-flex items-center justify-center gap-1.5"
+                className="min-h-[44px] sm:min-h-[36px] py-2 px-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold text-white transition cursor-pointer shadow-sm shadow-emerald-900/40 text-center inline-flex items-center justify-center gap-1.5"
               >
                 <span>Redactar</span>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -111,9 +111,9 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
           {/* Card Privacy Policy */}
           <div className="p-4 sm:p-5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-white">Política de Privacidad</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium whitespace-nowrap">
                   Documento Oficial
                 </span>
               </div>
@@ -134,7 +134,7 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
                     window.dispatchEvent(new PopStateEvent('popstate'))
                   }
                 }}
-                className="py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition cursor-pointer border border-slate-700 inline-flex items-center gap-1.5"
+                className="min-h-[44px] sm:min-h-[36px] py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition cursor-pointer border border-slate-700 inline-flex items-center gap-1.5"
               >
                 <span>Ver Política</span>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -152,9 +152,9 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
           {/* Card Terms of Service */}
           <div className="p-4 sm:p-5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-white">Condiciones del Servicio</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/20 font-medium">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/20 font-medium whitespace-nowrap">
                   Términos Legales
                 </span>
               </div>
@@ -175,7 +175,7 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
                     window.dispatchEvent(new PopStateEvent('popstate'))
                   }
                 }}
-                className="py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition cursor-pointer border border-slate-700 inline-flex items-center gap-1.5"
+                className="min-h-[44px] sm:min-h-[36px] py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition cursor-pointer border border-slate-700 inline-flex items-center gap-1.5"
               >
                 <span>Ver Términos</span>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -193,39 +193,39 @@ export const SupportTab: React.FC<SupportTabProps> = ({ onOpenPrivacy, onOpenTer
 
         {/* Diagnostics Box */}
         <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-              <span>🛠️</span> Reporte de Diagnóstico del Sistema
+              <span aria-hidden="true">🛠️</span> Reporte de Diagnóstico del Sistema
             </h4>
             <button
               type="button"
               onClick={() => void handleCopyDiagnostics()}
-              className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer underline underline-offset-2 transition"
+              className="min-h-[44px] sm:min-h-[32px] inline-flex items-center text-xs text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer underline underline-offset-2 transition whitespace-nowrap"
             >
               {copiedDiagnostics ? '✓ ¡Diagnóstico copiado!' : 'Copiar diagnóstico'}
             </button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono bg-slate-900/90 p-3 rounded-lg border border-slate-800">
             <div>
-              <span className="text-slate-500 block">App:</span>
+              <span className="text-slate-400 block">App:</span>
               <span className="text-emerald-400 font-bold">{APP_SYSTEM_VERSION}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">Schema:</span>
+              <span className="text-slate-400 block">Schema:</span>
               <span className="text-teal-400 font-bold">{CURRENT_SCHEMA_VERSION}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">Bóveda:</span>
+              <span className="text-slate-400 block">Bóveda:</span>
               <span className={isUnlocked ? 'text-emerald-400' : 'text-amber-400'}>
                 {isUnlocked ? 'Desbloqueada' : 'Bloqueada'}
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Sync:</span>
+              <span className="text-slate-400 block">Sync:</span>
               <span className="text-slate-300 capitalize">{syncStatus}</span>
             </div>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed">
             Este reporte permite identificar rápidamente inconsistencias de versión o sincronización
             sin exponer tus movimientos, montos ni contraseñas.
           </p>

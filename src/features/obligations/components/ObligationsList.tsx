@@ -117,9 +117,9 @@ export const ObligationsList: React.FC = () => {
       {/* Header Bar */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-slate-900/60 p-4 sm:p-5 rounded-2xl border border-slate-800 backdrop-blur-xl">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
             Obligaciones Financieras
-          </h2>
+          </h1>
           <p className="text-xs sm:text-sm text-slate-400">
             Listado y control consolidado de gastos recurrentes, deudas y compras compartidas
           </p>
@@ -128,15 +128,18 @@ export const ObligationsList: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto justify-between lg:justify-end">
           <button
             onClick={() => setIsCategorySettingsOpen(true)}
-            className="min-h-[40px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition border border-slate-700 cursor-pointer"
+            className="min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition border border-slate-700 cursor-pointer"
           >
-            <span>⚙️</span> Configurar Categorías
+            <span aria-hidden="true">⚙️</span> Configurar Categorías
           </button>
           <button
             onClick={handleOpenNewModal}
-            className="min-h-[40px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition shadow-lg cursor-pointer"
+            className="min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs transition shadow-lg cursor-pointer"
           >
-            <span className="text-base font-bold">+</span> Nueva Obligación
+            <span className="text-base font-bold" aria-hidden="true">
+              +
+            </span>{' '}
+            Nueva Obligación
           </button>
         </div>
       </div>
@@ -177,92 +180,110 @@ export const ObligationsList: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-slate-900/40 p-3 rounded-2xl border border-slate-800/80">
         {/* Search input */}
         <div className="relative flex-1">
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm">
+          <span
+            aria-hidden="true"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+          >
             🔍
           </span>
           <input
             type="text"
+            aria-label="Buscar obligaciones por nombre, detalle, tarjeta o persona"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Buscar por nombre, detalle, tarjeta o persona..."
-            className="w-full h-10 pl-9 pr-3.5 bg-slate-950/80 border border-slate-800 rounded-xl text-white text-xs placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 transition"
+            className="w-full min-h-[44px] sm:h-10 pl-9 pr-9 bg-slate-950/80 border border-slate-800 rounded-xl text-white text-xs placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 transition"
           />
           {searchQuery && (
             <button
+              type="button"
+              aria-label="Limpiar búsqueda"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-white text-xs cursor-pointer"
             >
               ✕
             </button>
           )}
         </div>
 
-        {/* Type Filter Buttons */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-          <button
-            onClick={() => setTypeFilter('ALL')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
-              typeFilter === 'ALL'
-                ? 'bg-slate-800 text-white border-slate-700'
-                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
-            }`}
-          >
-            Todos ({activeObligations.length})
-          </button>
-          <button
-            onClick={() => setTypeFilter('EXPENSE')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
-              typeFilter === 'EXPENSE'
-                ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
-            }`}
-          >
-            💡 Gastos
-          </button>
-          <button
-            onClick={() => setTypeFilter('DEBT')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
-              typeFilter === 'DEBT'
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
-            }`}
-          >
-            🏦 Deudas
-          </button>
-          <button
-            onClick={() => setTypeFilter('P2P_DEBT')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
-              typeFilter === 'P2P_DEBT'
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
-            }`}
-          >
-            👥 Terceros
-          </button>
-
-          {/* View toggle (List vs Grid) */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5 ml-2 text-xs">
+        {/* Type Filter Buttons + View Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
             <button
-              onClick={() => setViewMode('list')}
-              title="Vista en Listado / Tabla"
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-slate-800 text-emerald-400'
-                  : 'text-slate-500 hover:text-slate-300'
+              type="button"
+              onClick={() => setTypeFilter('ALL')}
+              className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                typeFilter === 'ALL'
+                  ? 'bg-slate-800 text-white border-slate-700'
+                  : 'text-slate-400 border-transparent hover:bg-slate-800/50'
               }`}
             >
-              📋
+              Todos ({activeObligations.length})
             </button>
             <button
-              onClick={() => setViewMode('grid')}
-              title="Vista en Tarjetas"
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-slate-800 text-emerald-400'
-                  : 'text-slate-500 hover:text-slate-300'
+              type="button"
+              onClick={() => setTypeFilter('EXPENSE')}
+              className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                typeFilter === 'EXPENSE'
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                  : 'text-slate-400 border-transparent hover:bg-slate-800/50'
               }`}
             >
-              🗂️
+              💡 Gastos
+            </button>
+            <button
+              type="button"
+              onClick={() => setTypeFilter('DEBT')}
+              className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                typeFilter === 'DEBT'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+              }`}
+            >
+              🏦 Deudas
+            </button>
+            <button
+              type="button"
+              onClick={() => setTypeFilter('P2P_DEBT')}
+              className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                typeFilter === 'P2P_DEBT'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+              }`}
+            >
+              👥 Terceros
+            </button>
+          </div>
+
+          {/* View toggle (List vs Grid) — always visible, never clipped */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5 text-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="Vista en listado"
+              aria-pressed={viewMode === 'list'}
+              title="Vista en Listado / Tabla"
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg transition cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-slate-800 text-emerald-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span aria-hidden="true">📋</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Vista en tarjetas"
+              aria-pressed={viewMode === 'grid'}
+              title="Vista en Tarjetas"
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg transition cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-slate-800 text-emerald-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span aria-hidden="true">🗂️</span>
             </button>
           </div>
         </div>
