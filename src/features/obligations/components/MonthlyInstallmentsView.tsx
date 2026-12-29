@@ -9,6 +9,7 @@ import { PaymentModal } from './PaymentModal'
 import { RenegotiationModal } from './RenegotiationModal'
 import { CategoryBadge } from './CategoryBadge'
 import { PaymentWindowsView } from '@/features/payments/components/PaymentWindowsView'
+import { isP2PReceivable } from '../utils/p2pRoles'
 
 export type InstallmentStatusFilter = 'ALL' | 'PENDING' | 'PAID' | 'OVERDUE'
 export type InstallmentsSubTab = 'LIST' | 'WINDOWS'
@@ -233,7 +234,10 @@ export const MonthlyInstallmentsView: React.FC = () => {
       : formatCLP(inst.amountCents)
     const total = formatCLP(inst.amountCents)
 
-    let msg = `Hola ${person}! Te comparto el detalle de tu cuota de este mes (${currentPeriod}) por la compra de "${product}"${card}:\n`
+    const reasonPrefix =
+      p2p?.role === 'DIRECT_LOAN_GIVEN' ? 'por el préstamo de' : 'por la compra de'
+
+    let msg = `Hola ${person}! Te comparto el detalle de tu cuota de este mes (${currentPeriod}) ${reasonPrefix} "${product}"${card}:\n`
     msg += `• Cuota #${inst.installmentNumber}/${obl.totalInstallments}: ${base}\n`
     if (p2p?.surcharges?.includeMaintenanceFee && p2p.surcharges.maintenanceFeeAmountCents) {
       msg += `• Mantención tarjeta: ${formatCLP(p2p.surcharges.maintenanceFeeAmountCents)}\n`
@@ -526,10 +530,7 @@ export const MonthlyInstallmentsView: React.FC = () => {
                         !!inst.isOverdueRollover ||
                         (!!inst.originalDueDate &&
                           inst.originalDueDate.slice(0, 7) < currentPeriod))
-                    const isLent =
-                      isP2P &&
-                      (obl.p2pMetadata?.role === 'LENT_MY_CARD' ||
-                        obl.p2pMetadata?.role === 'DIRECT_LOAN_GIVEN')
+                    const isLent = isP2P && isP2PReceivable(obl.p2pMetadata?.role)
                     const concept = isP2P
                       ? (obl.p2pMetadata?.productDescription ?? obl.detail)
                       : obl.detail
@@ -716,7 +717,7 @@ export const MonthlyInstallmentsView: React.FC = () => {
 
                         <td className="px-4 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {isP2P && obl.p2pMetadata?.role === 'LENT_MY_CARD' && (
+                            {isLent && (
                               <button
                                 onClick={() => handleCopyWhatsAppReminder(obl, inst)}
                                 className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-medium cursor-pointer transition flex items-center gap-1"

@@ -19,6 +19,7 @@ describe('obligationsSlice', () => {
           updatedAt: '',
         },
       },
+      contacts: {},
       isLoaded: true,
     })
   })
@@ -364,5 +365,95 @@ describe('obligationsSlice', () => {
 
     // Real bank loan without explicit type should default to DEBT
     expect(state.obligations['real-debt']?.type).toBe('DEBT')
+  })
+
+  it('manages contacts CRUD, prevents exact duplicates, propagates canonical name updates, and imports legacy contacts', () => {
+    const queueSpy = vi.spyOn(useSyncStore.getState(), 'queueSyncDomain')
+    const store = useObligationsStore.getState()
+
+    const c1 = store.addContact({
+      name: '  Jonathan  ',
+      relationship: 'Hermano',
+      notes: 'Cuenta RUT',
+    })
+    expect(c1.name).toBe('Jonathan')
+    expect(c1.relationship).toBe('Hermano')
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    // Exact normalized duplicate returns existing record without creating a second one
+    const dup = store.addContact({ name: 'jonáthan' })
+    expect(dup.id).toBe(c1.id)
+    expect(Object.keys(useObligationsStore.getState().contacts)).toHaveLength(1)
+
+    // Linked P2P obligation
+    const p2p = store.addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-1',
+      subcategory: c1.name,
+      detail: 'Préstamo',
+      totalAmountCents: toMoney(100000),
+      totalInstallments: 1,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(100000),
+      startDate: '2026-01-01',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyContactId: c1.id,
+        thirdPartyName: c1.name,
+        productDescription: 'Préstamo',
+        baseInstallmentAmountCents: toMoney(100000),
+        totalMonthlyChargeCents: toMoney(100000),
+      },
+    })
+
+    // Updating canonical name propagates to linked obligations
+    store.updateContact(c1.id, { name: 'Jonathan Pérez' })
+    expect(useObligationsStore.getState().obligations[p2p.id]?.subcategory).toBe('Jonathan Pérez')
+    expect(useObligationsStore.getState().obligations[p2p.id]?.p2pMetadata?.thirdPartyName).toBe(
+      'Jonathan Pérez',
+    )
+
+    // Legacy unlinked obligation gets linked on importLegacyContacts
+    const legacy = store.addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-1',
+      subcategory: 'Camila',
+      detail: 'Préstamo 2',
+      totalAmountCents: toMoney(50000),
+      totalInstallments: 1,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(50000),
+      startDate: '2026-01-01',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyName: 'Camila',
+        productDescription: 'Préstamo 2',
+        baseInstallmentAmountCents: toMoney(50000),
+        totalMonthlyChargeCents: toMoney(50000),
+      },
+    })
+
+    const createdLegacy = store.importLegacyContacts()
+    expect(createdLegacy).toHaveLength(1)
+    expect(createdLegacy[0]?.name).toBe('Camila')
+    expect(useObligationsStore.getState().obligations[legacy.id]?.p2pMetadata?.thirdPartyContactId).toBe(
+      createdLegacy[0]?.id,
+    )
+
+    store.deleteContact(createdLegacy[0]!.id)
+    expect(useObligationsStore.getState().contacts[createdLegacy[0]!.id]).toBeUndefined()
+
+    // setObligationsData hydrates contacts and defaults to {} when missing
+    store.setObligationsData({
+      obligations: {},
+      installments: {},
+      contacts: { [c1.id]: useObligationsStore.getState().contacts[c1.id]! },
+    })
+    expect(useObligationsStore.getState().contacts[c1.id]?.name).toBe('Jonathan Pérez')
+
+    store.resetObligations()
+    expect(useObligationsStore.getState().contacts).toEqual({})
   })
 })

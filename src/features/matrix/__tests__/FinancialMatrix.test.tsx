@@ -306,4 +306,84 @@ describe('FinancialMatrix Component & Responsive Toggle', () => {
     expect(paidBadge).toBeInTheDocument()
     expect(paidBadge).toHaveClass('text-emerald-300')
   })
+
+  it('renders DIRECT_LOAN_TAKEN in Deudas Terceros with Le debo badge and filters by A quién le debo', () => {
+    const currentPeriod = getLocalPeriod()
+    useObligationsStore.setState(prev => ({
+      ...prev,
+      obligations: {
+        ...prev.obligations,
+        'obl-p2p-rec': {
+          id: 'obl-p2p-rec',
+          categoryId: 'cat-1',
+          subcategory: 'Isis Paris',
+          detail: 'Zapatos',
+          totalAmountCents: toMoney(100000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(100000),
+          startDate: `${currentPeriod}-01`,
+          dueDay: 10,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'LENT_MY_CARD',
+            thirdPartyName: 'Isis Paris',
+            productDescription: 'Zapatos',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-p2p-pay': {
+          id: 'obl-p2p-pay',
+          categoryId: 'cat-1',
+          subcategory: 'María González',
+          detail: 'Préstamo efectivo',
+          totalAmountCents: toMoney(200000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(200000),
+          startDate: `${currentPeriod}-01`,
+          dueDay: 15,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_TAKEN',
+            thirdPartyName: 'María González',
+            productDescription: 'Préstamo efectivo',
+            baseInstallmentAmountCents: toMoney(200000),
+            totalMonthlyChargeCents: toMoney(200000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      installments: {
+        ...prev.installments,
+        'inst-p2p-pay': {
+          id: 'inst-p2p-pay',
+          obligationId: 'obl-p2p-pay',
+          installmentNumber: 1,
+          amountCents: toMoney(200000),
+          dueDate: `${currentPeriod}-15`,
+          status: 'PENDING',
+        },
+      },
+    }))
+
+    render(<FinancialMatrix />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Deudas Terceros/i }))
+
+    expect(screen.getByText('💸 Me prestaron · Le debo')).toBeInTheDocument()
+    expect(screen.getByText('💳 Presté tarjeta · Me deben')).toBeInTheDocument()
+
+    // Filter to A quién le debo
+    fireEvent.click(screen.getByRole('button', { name: /A quién le debo \(1\)/i }))
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('María González')).toBeInTheDocument()
+    expect(within(table).queryByText('Isis Paris')).not.toBeInTheDocument()
+  })
 })

@@ -14,10 +14,12 @@ import type {
   Period,
   CreditCardAccount,
   CreditCardPurchase,
+  ThirdPartyContact,
 } from '@/shared/types/domain'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
 import { calculateInstallmentPeriods } from '@/features/credit-cards/utils/cycleCalculators'
+import { isP2PReceivable } from '@/features/obligations/utils/p2pRoles'
 import {
   type MatrixCellStatus,
   getInstallmentStatusForMatrix,
@@ -44,6 +46,7 @@ export interface MatrixSubcategory {
   cardAccountId?: string | undefined
   type?: ObligationType | undefined
   p2pRole?: P2PRole | undefined
+  thirdPartyContactId?: UUID | undefined
   thirdPartyName?: string | undefined
   cardIssuer?: string | undefined
   productDescription?: string | undefined
@@ -53,6 +56,7 @@ export interface MatrixSubcategory {
 export interface P2PPersonGroup {
   id: string
   personName: string
+  thirdPartyContactId?: UUID | undefined
   role: P2PRole
   cardIssuer?: string | undefined
   productDescription?: string | undefined
@@ -78,8 +82,8 @@ export interface MatrixData {
 
   // Specific aggregations for third parties and expense categories
   totalPersonalExpenses: number
-  totalThirdPartyReceivables: number // LENT_MY_CARD (reimbursements expected from others)
-  totalThirdPartyPayables: number // USED_THEIR_CARD (debts owed to others)
+  totalThirdPartyReceivables: number // LENT_MY_CARD & DIRECT_LOAN_GIVEN (reimbursements expected from others)
+  totalThirdPartyPayables: number // USED_THEIR_CARD & DIRECT_LOAN_TAKEN (debts owed to others)
   p2pGroups: P2PPersonGroup[] // Grouped by third party
   periodTypeTotals: Record<Period, { expense: number; debt: number; p2p: number }>
 }
@@ -104,6 +108,7 @@ export function computeFinancialMatrix(
   creditCardAccountsMap: Record<UUID, CreditCardAccount> = {},
   creditCardPurchasesMap: Record<UUID, CreditCardPurchase> = {},
   referenceDate: Date = new Date(),
+  contactsMap: Record<UUID, ThirdPartyContact> = {},
 ): MatrixData {
   const todayStr = getLocalISODate(referenceDate)
   const currentPeriod = getLocalPeriod(referenceDate)
@@ -185,6 +190,7 @@ export function computeFinancialMatrix(
         obligationIds: [obl.id],
         type: obl.type ?? 'DEBT',
         p2pRole: obl.p2pMetadata?.role,
+        thirdPartyContactId: obl.p2pMetadata?.thirdPartyContactId,
         thirdPartyName: obl.p2pMetadata?.thirdPartyName,
         cardIssuer: obl.p2pMetadata?.cardIssuer,
         productDescription: obl.p2pMetadata?.productDescription,
@@ -197,12 +203,17 @@ export function computeFinancialMatrix(
     }
 
     if (obl.type === 'P2P_DEBT' && obl.p2pMetadata) {
+      const linkedContact = obl.p2pMetadata.thirdPartyContactId
+        ? contactsMap[obl.p2pMetadata.thirdPartyContactId]
+        : undefined
+      const canonicalName = linkedContact?.name ?? (obl.p2pMetadata.thirdPartyName || obl.subcategory)
       const personKey = `${obl.id}`
       const cellsRecord: Record<Period, number> = {}
       for (const p of periods) cellsRecord[p] = 0
       p2pMap[personKey] = {
         id: personKey,
-        personName: obl.p2pMetadata.thirdPartyName || obl.subcategory,
+        personName: canonicalName,
+        thirdPartyContactId: obl.p2pMetadata.thirdPartyContactId,
         role: obl.p2pMetadata.role,
         cardIssuer: obl.p2pMetadata.cardIssuer,
         productDescription: obl.p2pMetadata.productDescription || obl.detail,
@@ -251,7 +262,7 @@ export function computeFinancialMatrix(
         totalPersonalExpenses += inst.amountCents
       } else if (oblType === 'P2P_DEBT') {
         periodTypeTotals[targetPeriod]!.p2p += inst.amountCents
-        if (obl.p2pMetadata?.role === 'LENT_MY_CARD') {
+        if (isP2PReceivable(obl.p2pMetadata?.role)) {
           totalThirdPartyReceivables += inst.amountCents
         } else {
           totalThirdPartyPayables += inst.amountCents
@@ -565,7 +576,7 @@ export function computeFinancialMatrix(
 }
 
 export function useMatrixComputation(startDate: Date = new Date(), monthsCount = 6): MatrixData {
-  const { categories, obligations, installments } = useObligationsStore()
+  const { categories, obligations, installments, contacts } = useObligationsStore()
   const { accounts: creditCardAccounts, purchases: creditCardPurchases } = useCreditCardStore()
 
   const periods = useMemo(
@@ -582,7 +593,17 @@ export function useMatrixComputation(startDate: Date = new Date(), monthsCount =
         periods,
         creditCardAccounts,
         creditCardPurchases,
+        new Date(),
+        contacts,
       ),
-    [categories, obligations, installments, periods, creditCardAccounts, creditCardPurchases],
+    [
+      categories,
+      obligations,
+      installments,
+      periods,
+      creditCardAccounts,
+      creditCardPurchases,
+      contacts,
+    ],
   )
 }

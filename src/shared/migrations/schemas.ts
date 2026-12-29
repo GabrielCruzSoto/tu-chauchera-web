@@ -11,6 +11,7 @@ import type {
   CommissionMode,
   CardFeeSurcharge,
   P2PMetadata,
+  ThirdPartyContact,
   InstallmentStatus,
   IncomeType,
   IncomeStatus,
@@ -79,6 +80,17 @@ export const cardFeeSurchargeSchema = z
   })
   .passthrough() satisfies z.ZodType<CardFeeSurcharge>
 
+export const thirdPartyContactSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    relationship: z.string().optional(),
+    notes: z.string().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .passthrough() satisfies z.ZodType<ThirdPartyContact>
+
 export const p2pMetadataSchema = z
   .object({
     role: z.enum([
@@ -87,6 +99,7 @@ export const p2pMetadataSchema = z
       'DIRECT_LOAN_GIVEN',
       'DIRECT_LOAN_TAKEN',
     ] as const satisfies readonly P2PRole[]),
+    thirdPartyContactId: z.string().optional(),
     thirdPartyName: z.string(),
     cardIssuer: z.string().optional(),
     productDescription: z.string(),
@@ -207,6 +220,7 @@ export const obligationsStoreSchema = z
   .object({
     obligations: z.record(z.string(), obligationSchema),
     installments: z.record(z.string(), installmentSchema),
+    contacts: z.record(z.string(), thirdPartyContactSchema).optional(),
     schemaVersion: z.string().optional(),
   })
   .passthrough() satisfies z.ZodType<ObligationsStore>

@@ -4,22 +4,52 @@ import { formatCLP, toMoney } from '@/shared/types/money'
 import type { Obligation, ObligationType } from '@/shared/types/domain'
 import { ObligationFormModal } from './ObligationFormModal'
 import { CategorySettingsModal } from './CategorySettingsModal'
+import { ContactSettingsModal } from './ContactSettingsModal'
 import { CategoryBadge } from './CategoryBadge'
+import { getP2PRoleMeta, isP2PReceivable, isP2PPayable } from '../utils/p2pRoles'
+import { formatContactLabel, normalizeContactName } from '../utils/contactMatching'
 
 export const ObligationsList: React.FC = () => {
-  const { obligations, installments, softDeleteObligation } = useObligationsStore()
+  const { obligations, installments, contacts, softDeleteObligation } = useObligationsStore()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingObligation, setEditingObligation] = useState<Obligation | null>(null)
   const [cloningObligation, setCloningObligation] = useState<Obligation | null>(null)
   const [isCategorySettingsOpen, setIsCategorySettingsOpen] = useState(false)
+  const [isContactSettingsOpen, setIsContactSettingsOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   // Filters & View Mode
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<'ALL' | ObligationType>('ALL')
+  const [p2pDirectionFilter, setP2pDirectionFilter] = useState<'ALL' | 'RECEIVABLE' | 'PAYABLE'>(
+    'ALL',
+  )
+  const [p2pContactFilter, setP2pContactFilter] = useState<string>('ALL')
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
 
+  const contactList = useMemo(
+    () =>
+      Object.values(contacts).sort((a, b) =>
+        a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
+      ),
+    [contacts],
+  )
+
   const activeObligations = Object.values(obligations).filter(o => o.status !== 'DELETED')
+
+  const p2pObligations = activeObligations.filter(o => o.type === 'P2P_DEBT')
+  const p2pReceivableCount = p2pObligations.filter(o =>
+    isP2PReceivable(o.p2pMetadata?.role),
+  ).length
+  const p2pPayableCount = p2pObligations.filter(o => isP2PPayable(o.p2pMetadata?.role)).length
+
+  const handleSelectTypeFilter = (nextType: 'ALL' | ObligationType) => {
+    setTypeFilter(nextType)
+    if (nextType !== 'P2P_DEBT') {
+      setP2pDirectionFilter('ALL')
+      setP2pContactFilter('ALL')
+    }
+  }
 
   // Filtered List
   const filteredObligations = useMemo(() => {
@@ -28,6 +58,29 @@ export const ObligationsList: React.FC = () => {
       const oblType = obl.type ?? 'DEBT'
       if (typeFilter !== 'ALL' && oblType !== typeFilter) {
         return false
+      }
+
+      // P2P direction sub-filter
+      if (typeFilter === 'P2P_DEBT' && p2pDirectionFilter !== 'ALL') {
+        if (p2pDirectionFilter === 'RECEIVABLE' && !isP2PReceivable(obl.p2pMetadata?.role)) {
+          return false
+        }
+        if (p2pDirectionFilter === 'PAYABLE' && !isP2PPayable(obl.p2pMetadata?.role)) {
+          return false
+        }
+      }
+
+      // P2P registered contact sub-filter
+      if (typeFilter === 'P2P_DEBT' && p2pContactFilter !== 'ALL') {
+        const selectedContact = contacts[p2pContactFilter]
+        const matchesId = obl.p2pMetadata?.thirdPartyContactId === p2pContactFilter
+        const matchesName =
+          selectedContact !== undefined &&
+          normalizeContactName(obl.p2pMetadata?.thirdPartyName ?? '') ===
+            normalizeContactName(selectedContact.name)
+        if (!matchesId && !matchesName) {
+          return false
+        }
       }
 
       // Search query
@@ -46,7 +99,7 @@ export const ObligationsList: React.FC = () => {
 
       return true
     })
-  }, [activeObligations, typeFilter, searchQuery])
+  }, [activeObligations, typeFilter, p2pDirectionFilter, p2pContactFilter, contacts, searchQuery])
 
   // Summary Metrics
   const totalMonthlyCommitment = activeObligations.reduce(
@@ -78,7 +131,10 @@ export const ObligationsList: React.FC = () => {
     const product = p2p?.productDescription ?? obl.detail
     const total = formatCLP(obl.installmentAmountCents)
 
-    let msg = `Hola ${person}! Te comparto el detalle de tu cuota mensual por la compra de "${product}"${card}:\n`
+    const reasonPrefix =
+      p2p?.role === 'DIRECT_LOAN_GIVEN' ? 'por el préstamo de' : 'por la compra de'
+
+    let msg = `Hola ${person}! Te comparto el detalle de tu cuota mensual ${reasonPrefix} "${product}"${card}:\n`
     msg += `• Monto mensual a transferir: ${total}\n`
     msg += `• Cuota: ${obl.currentInstallment} de ${obl.totalInstallments}\n`
     msg += `• Día acordado de pago: ${obl.dueDay} de cada mes.\n¡Muchas gracias!`
@@ -126,6 +182,12 @@ export const ObligationsList: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto justify-between lg:justify-end">
+          <button
+            onClick={() => setIsContactSettingsOpen(true)}
+            className="min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition border border-slate-700 cursor-pointer"
+          >
+            <span aria-hidden="true">👥</span> Acreedores / Personas
+          </button>
           <button
             onClick={() => setIsCategorySettingsOpen(true)}
             className="min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition border border-slate-700 cursor-pointer"
@@ -211,7 +273,7 @@ export const ObligationsList: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={() => setTypeFilter('ALL')}
+              onClick={() => handleSelectTypeFilter('ALL')}
               className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
                 typeFilter === 'ALL'
                   ? 'bg-slate-800 text-white border-slate-700'
@@ -222,7 +284,7 @@ export const ObligationsList: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setTypeFilter('EXPENSE')}
+              onClick={() => handleSelectTypeFilter('EXPENSE')}
               className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
                 typeFilter === 'EXPENSE'
                   ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -233,7 +295,7 @@ export const ObligationsList: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setTypeFilter('DEBT')}
+              onClick={() => handleSelectTypeFilter('DEBT')}
               className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
                 typeFilter === 'DEBT'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -244,7 +306,7 @@ export const ObligationsList: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setTypeFilter('P2P_DEBT')}
+              onClick={() => handleSelectTypeFilter('P2P_DEBT')}
               className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
                 typeFilter === 'P2P_DEBT'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
@@ -288,6 +350,68 @@ export const ObligationsList: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {typeFilter === 'P2P_DEBT' && (
+        <div
+          className="flex flex-wrap items-center gap-2 bg-slate-900/40 px-3.5 py-2.5 rounded-2xl border border-slate-800/80"
+          data-testid="p2p-direction-filter-bar"
+        >
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+            Dirección P2P:
+          </span>
+          <button
+            type="button"
+            aria-pressed={p2pDirectionFilter === 'ALL'}
+            onClick={() => setP2pDirectionFilter('ALL')}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+              p2pDirectionFilter === 'ALL'
+                ? 'bg-slate-800 text-white border-slate-700'
+                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+            }`}
+          >
+            Todos los terceros ({p2pObligations.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={p2pDirectionFilter === 'RECEIVABLE'}
+            onClick={() => setP2pDirectionFilter('RECEIVABLE')}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+              p2pDirectionFilter === 'RECEIVABLE'
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+            }`}
+          >
+            Me deben ({p2pReceivableCount})
+          </button>
+          <button
+            type="button"
+            aria-pressed={p2pDirectionFilter === 'PAYABLE'}
+            onClick={() => setP2pDirectionFilter('PAYABLE')}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+              p2pDirectionFilter === 'PAYABLE'
+                ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+            }`}
+          >
+            A quién le debo ({p2pPayableCount})
+          </button>
+          {contactList.length > 0 && (
+            <select
+              aria-label="Filtrar por persona o acreedor"
+              value={p2pContactFilter}
+              onChange={e => setP2pContactFilter(e.target.value)}
+              className="min-h-[36px] px-3 py-1 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer sm:ml-auto"
+            >
+              <option value="ALL">Todas las personas</option>
+              {contactList.map(contact => (
+                <option key={contact.id} value={contact.id}>
+                  {formatContactLabel(contact)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
 
       {/* Main Content Area */}
       {filteredObligations.length === 0 ? (
@@ -348,7 +472,8 @@ export const ObligationsList: React.FC = () => {
                 const pendingCount = relatedInst.filter(i => i.status === 'PENDING').length
                 const isExpense = obl.type === 'EXPENSE'
                 const isP2P = obl.type === 'P2P_DEBT'
-                const isLent = obl.p2pMetadata?.role === 'LENT_MY_CARD'
+                const isReceivable = isP2P && isP2PReceivable(obl.p2pMetadata?.role)
+                const p2pMeta = isP2P ? getP2PRoleMeta(obl.p2pMetadata?.role) : null
 
                 const progressPercent =
                   obl.totalInstallments > 0
@@ -404,9 +529,11 @@ export const ObligationsList: React.FC = () => {
                                   : '🗓️ Plazo Fijo'}
                             </span>
                           )}
-                          {isP2P && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                              {isLent ? '💳 Presté Tarjeta' : '👥 P2P'}
+                          {isP2P && p2pMeta && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p2pMeta.badgeClasses}`}
+                            >
+                              {p2pMeta.badgeLabel}
                             </span>
                           )}
                           {!isExpense && !isP2P && (
@@ -514,7 +641,7 @@ export const ObligationsList: React.FC = () => {
                     {/* Column 6: Actions */}
                     <td className="px-4 sm:px-5 py-3.5 text-center">
                       <div className="flex items-center justify-center gap-1">
-                        {isP2P && isLent && (
+                        {isReceivable && (
                           <button
                             type="button"
                             onClick={() => handleCopyWhatsApp(obl.id)}
@@ -565,6 +692,8 @@ export const ObligationsList: React.FC = () => {
             const pendingCount = relatedInst.filter(i => i.status === 'PENDING').length
             const isExpense = obl.type === 'EXPENSE'
             const isP2P = obl.type === 'P2P_DEBT'
+            const isReceivable = isP2P && isP2PReceivable(obl.p2pMetadata?.role)
+            const p2pMeta = isP2P ? getP2PRoleMeta(obl.p2pMetadata?.role) : null
 
             return (
               <div
@@ -592,11 +721,11 @@ export const ObligationsList: React.FC = () => {
                               : '🗓️ Plazo Fijo'}
                         </span>
                       )}
-                      {isP2P && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                          {obl.p2pMetadata?.role === 'LENT_MY_CARD'
-                            ? '💳 Tarjeta Prestada'
-                            : '👥 P2P'}
+                      {isP2P && p2pMeta && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p2pMeta.badgeClasses}`}
+                        >
+                          {p2pMeta.badgeLabel}
                         </span>
                       )}
                     </div>
@@ -689,7 +818,7 @@ export const ObligationsList: React.FC = () => {
                     </span>
                   </div>
 
-                  {isP2P && obl.p2pMetadata?.role === 'LENT_MY_CARD' && (
+                  {isReceivable && (
                     <div className="pt-2">
                       <button
                         type="button"
@@ -718,6 +847,9 @@ export const ObligationsList: React.FC = () => {
       )}
       {isCategorySettingsOpen && (
         <CategorySettingsModal onClose={() => setIsCategorySettingsOpen(false)} />
+      )}
+      {isContactSettingsOpen && (
+        <ContactSettingsModal onClose={() => setIsContactSettingsOpen(false)} />
       )}
     </div>
   )

@@ -9,6 +9,12 @@ import { useIncomeStore, getTotalIncomeForPeriod } from '@/features/income/store
 import type { Category } from '@/shared/types/domain'
 import { MatrixItemDetailModal, type MatrixItemDetailPayload } from './MatrixItemDetailModal'
 import { getMatrixStatusConfig } from '../utils/matrixStatusStyles'
+import {
+  getP2PRoleMeta,
+  isP2PReceivable,
+  isP2PPayable,
+} from '@/features/obligations/utils/p2pRoles'
+import { normalizeContactName } from '@/features/obligations/utils/contactMatching'
 
 type GroupByMode = 'category' | 'p2p' | 'type'
 
@@ -20,6 +26,8 @@ export const FinancialMatrix: React.FC = () => {
   const [monthsCount, setMonthsCount] = useState<number>(6)
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table')
   const [groupBy, setGroupBy] = useState<GroupByMode>('category')
+  const [p2pFilter, setP2pFilter] = useState<'ALL' | 'RECEIVABLE' | 'PAYABLE'>('ALL')
+  const [p2pPersonFilter, setP2pPersonFilter] = useState<string>('ALL')
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({})
   const [selectedItem, setSelectedItem] = useState<MatrixItemDetailPayload | null>(null)
 
@@ -114,7 +122,30 @@ export const FinancialMatrix: React.FC = () => {
   )
   const totalPersonalOutflow = matrix.totalPersonalExpenses
   const totalReceivables = matrix.totalThirdPartyReceivables
+  const totalPayables = matrix.totalThirdPartyPayables
   const totalNetMargin = totalIncomesInRange - totalPersonalOutflow
+  const p2pReceivableCount = matrix.p2pGroups.filter(g => isP2PReceivable(g.role)).length
+  const p2pPayableCount = matrix.p2pGroups.filter(g => isP2PPayable(g.role)).length
+  const p2pPeopleOptions = Array.from(
+    matrix.p2pGroups.reduce<Map<string, string>>((map, g) => {
+      const key = g.thirdPartyContactId ?? normalizeContactName(g.personName)
+      if (!map.has(key)) {
+        map.set(key, g.personName)
+      }
+      return map
+    }, new Map()),
+  )
+    .map(([key, label]) => ({ key, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }))
+  const filteredP2PGroups = matrix.p2pGroups.filter(g => {
+    if (p2pFilter === 'RECEIVABLE' && !isP2PReceivable(g.role)) return false
+    if (p2pFilter === 'PAYABLE' && !isP2PPayable(g.role)) return false
+    if (p2pPersonFilter !== 'ALL') {
+      const key = g.thirdPartyContactId ?? normalizeContactName(g.personName)
+      if (key !== p2pPersonFilter) return false
+    }
+    return true
+  })
 
   return (
     <div className="space-y-6">
@@ -326,8 +357,13 @@ export const FinancialMatrix: React.FC = () => {
           <div className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-amber-300 mt-2">
             {formatCLP(toMoney(totalReceivables))}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            {matrix.p2pGroups.filter(g => g.role === 'LENT_MY_CARD').length} cuentas por cobrar
+          <div className="text-[11px] text-slate-400 mt-1 space-y-0.5">
+            <div>{p2pReceivableCount} cuentas por cobrar</div>
+            {totalPayables > 0 && (
+              <div className="text-rose-300 font-medium">
+                Por pagar (Le debo): {formatCLP(toMoney(totalPayables))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -386,17 +422,81 @@ export const FinancialMatrix: React.FC = () => {
       {/* ─── GROUP BY: TERCEROS / P2P DEDICATED VIEW ─── */}
       {groupBy === 'p2p' ? (
         <div className="space-y-4">
-          <div className="flex justify-between items-center px-1">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 px-1">
             <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
               <span>👥</span> Consolidación de Cuentas y Tarjetas con Terceros
             </h3>
-            <span className="text-xs text-slate-400">
-              Total compromisos P2P:{' '}
-              <span className="text-white font-mono font-bold">
-                {formatCLP(toMoney(matrix.p2pGroups.reduce((acc, g) => acc + g.total, 0)))}
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+              <span>
+                Por cobrar:{' '}
+                <span className="text-amber-300 font-mono font-bold">
+                  {formatCLP(toMoney(totalReceivables))}
+                </span>
               </span>
-            </span>
+              <span>
+                Por pagar (Le debo):{' '}
+                <span className="text-rose-300 font-mono font-bold">
+                  {formatCLP(toMoney(totalPayables))}
+                </span>
+              </span>
+            </div>
           </div>
+
+          {matrix.p2pGroups.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 bg-slate-900/40 px-3.5 py-2.5 rounded-2xl border border-slate-800/80">
+              <button
+                type="button"
+                aria-pressed={p2pFilter === 'ALL'}
+                onClick={() => setP2pFilter('ALL')}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                  p2pFilter === 'ALL'
+                    ? 'bg-slate-800 text-white border-slate-700'
+                    : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+                }`}
+              >
+                Todos ({matrix.p2pGroups.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={p2pFilter === 'RECEIVABLE'}
+                onClick={() => setP2pFilter('RECEIVABLE')}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                  p2pFilter === 'RECEIVABLE'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+                }`}
+              >
+                Me deben ({p2pReceivableCount})
+              </button>
+              <button
+                type="button"
+                aria-pressed={p2pFilter === 'PAYABLE'}
+                onClick={() => setP2pFilter('PAYABLE')}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer border whitespace-nowrap ${
+                  p2pFilter === 'PAYABLE'
+                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                    : 'text-slate-400 border-transparent hover:bg-slate-800/50'
+                }`}
+              >
+                A quién le debo ({p2pPayableCount})
+              </button>
+              {p2pPeopleOptions.length > 0 && (
+                <select
+                  aria-label="Filtrar por persona o acreedor"
+                  value={p2pPersonFilter}
+                  onChange={e => setP2pPersonFilter(e.target.value)}
+                  className="min-h-[36px] px-3 py-1 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer sm:ml-auto"
+                >
+                  <option value="ALL">Todas las personas</option>
+                  {p2pPeopleOptions.map(person => (
+                    <option key={person.key} value={person.key}>
+                      {person.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           {matrix.p2pGroups.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-slate-900/40 border border-slate-800 backdrop-blur-xl">
@@ -405,8 +505,18 @@ export const FinancialMatrix: React.FC = () => {
                 No hay deudas o préstamos con terceros
               </h4>
               <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                Registra compras donde prestaste tu tarjeta de crédito o usaste la tarjeta de otra
-                persona para ver aquí el desglose mes a mes.
+                Registra compras con tarjeta o préstamos directos donde prestaste o te prestaron
+                dinero para ver aquí el desglose mes a mes.
+              </p>
+            </div>
+          ) : filteredP2PGroups.length === 0 ? (
+            <div className="p-8 text-center rounded-2xl bg-slate-900/40 border border-slate-800 backdrop-blur-xl">
+              <div className="text-3xl mb-2">🔍</div>
+              <h4 className="text-sm font-semibold text-slate-200">
+                No hay registros para el filtro seleccionado
+              </h4>
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                Cambia el filtro a &quot;Todos&quot; para ver todos los compromisos con terceros.
               </p>
             </div>
           ) : viewMode === 'table' ? (
@@ -418,7 +528,7 @@ export const FinancialMatrix: React.FC = () => {
                     <th className="px-4 sm:px-5 py-3.5 text-left font-bold text-slate-300 sticky left-0 bg-slate-950 border-r border-slate-800 z-20 min-w-[200px] sm:min-w-[260px] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
                       Persona / Producto / Medio
                     </th>
-                    <th className="px-3 py-3.5 text-center font-bold text-amber-400 min-w-[120px]">
+                    <th className="px-3 py-3.5 text-center font-bold text-amber-400 min-w-[140px]">
                       Situación
                     </th>
                     {matrix.periods.map(period => (
@@ -435,9 +545,8 @@ export const FinancialMatrix: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {matrix.p2pGroups.map(p2p => {
-                    const isLent = p2p.role === 'LENT_MY_CARD'
-                    const isUsed = p2p.role === 'USED_THEIR_CARD'
+                  {filteredP2PGroups.map(p2p => {
+                    const p2pMeta = getP2PRoleMeta(p2p.role)
 
                     return (
                       <tr
@@ -478,19 +587,9 @@ export const FinancialMatrix: React.FC = () => {
 
                         <td className="px-3 py-3 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              isLent
-                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                : isUsed
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                  : 'bg-violet-500/15 text-violet-300 border-violet-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${p2pMeta.badgeClasses}`}
                           >
-                            {isLent
-                              ? '💳 Presté tarjeta'
-                              : isUsed
-                                ? '🛍️ Usé tarjeta'
-                                : '🤝 Préstamo'}
+                            {p2pMeta.badgeLabel}
                           </span>
                         </td>
 
@@ -535,9 +634,8 @@ export const FinancialMatrix: React.FC = () => {
           ) : (
             /* P2P Cards Grid */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {matrix.p2pGroups.map(p2p => {
-                const isLent = p2p.role === 'LENT_MY_CARD'
-                const isUsed = p2p.role === 'USED_THEIR_CARD'
+              {filteredP2PGroups.map(p2p => {
+                const p2pMeta = getP2PRoleMeta(p2p.role)
 
                 return (
                   <div
@@ -562,15 +660,9 @@ export const FinancialMatrix: React.FC = () => {
                             {p2p.personName}
                           </h3>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              isLent
-                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                : isUsed
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                  : 'bg-violet-500/15 text-violet-300 border-violet-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${p2pMeta.badgeClasses}`}
                           >
-                            {isLent ? 'Presté tarjeta' : isUsed ? 'Usé tarjeta' : 'Préstamo'}
+                            {p2pMeta.badgeLabel}
                           </span>
                         </div>
                         <p className="text-xs text-slate-300 mt-1">🛍️ {p2p.productDescription}</p>
@@ -790,14 +882,16 @@ export const FinancialMatrix: React.FC = () => {
                                     <span className="group-hover/subcat:text-emerald-300 transition">
                                       {subcat.name}
                                     </span>
-                                    {isP2P && (
-                                      <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                        👥{' '}
-                                        {subcat.p2pRole === 'LENT_MY_CARD'
-                                          ? 'Tarjeta Prestada'
-                                          : 'Tercero'}
-                                      </span>
-                                    )}
+                                    {isP2P && (() => {
+                                      const subMeta = getP2PRoleMeta(subcat.p2pRole)
+                                      return (
+                                        <span
+                                          className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${subMeta.badgeClasses}`}
+                                        >
+                                          {subMeta.badgeLabel}
+                                        </span>
+                                      )
+                                    })()}
                                     {isExpense && (
                                       <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
                                         💡 Gasto
@@ -962,14 +1056,16 @@ export const FinancialMatrix: React.FC = () => {
                                       <span className="font-medium text-slate-200 group-hover/subrow:text-emerald-300 transition">
                                         {subcat.name}
                                       </span>
-                                      {isP2P && (
-                                        <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                          👥{' '}
-                                          {subcat.p2pRole === 'LENT_MY_CARD'
-                                            ? 'Tarjeta Prestada'
-                                            : 'Tercero'}
-                                        </span>
-                                      )}
+                                      {isP2P && (() => {
+                                        const subMeta = getP2PRoleMeta(subcat.p2pRole)
+                                        return (
+                                          <span
+                                            className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${subMeta.badgeClasses}`}
+                                          >
+                                            {subMeta.badgeLabel}
+                                          </span>
+                                        )
+                                      })()}
                                       {isExpense && (
                                         <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
                                           💡 Gasto

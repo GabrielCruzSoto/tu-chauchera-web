@@ -6,8 +6,10 @@ import type {
   Obligation,
   Installment,
   Category,
+  ThirdPartyContact,
   CreateObligationDTO,
   CreateCategoryDTO,
+  CreateThirdPartyContactDTO,
   ObligationsStore,
   CategoriesStore,
   UUID,
@@ -19,6 +21,7 @@ import {
   INDEFINITE_INSTALLMENTS_HORIZON,
 } from '../utils/installmentGenerator'
 import { DEFAULT_CATEGORIES } from '../constants/categories'
+import { findExactDuplicateContact, normalizeContactName } from '../utils/contactMatching'
 import { getLocalISODate } from '@/shared/utils/date'
 import { toMoney } from '@/shared/types/money'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
@@ -38,6 +41,7 @@ export interface ObligationsState {
   obligations: Record<UUID, Obligation>
   installments: Record<UUID, Installment>
   categories: Record<UUID, Category>
+  contacts: Record<UUID, ThirdPartyContact>
   isLoaded: boolean
 
   // Domain setters from Drive
@@ -48,6 +52,14 @@ export interface ObligationsState {
   addCategory: (dto: CreateCategoryDTO) => Category
   updateCategory: (id: UUID, updates: Partial<Category>) => void
   deleteCategory: (id: UUID) => void
+
+  addContact: (dto: CreateThirdPartyContactDTO) => ThirdPartyContact
+  updateContact: (
+    id: UUID,
+    updates: Partial<Pick<ThirdPartyContact, 'name' | 'relationship' | 'notes'>>,
+  ) => void
+  deleteContact: (id: UUID) => void
+  importLegacyContacts: () => ThirdPartyContact[]
 
   addObligation: (dto: CreateObligationDTO) => Obligation
   addQuickExpense: (dto: CreateQuickExpenseDTO) => Obligation
@@ -61,6 +73,7 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
   obligations: {},
   installments: {},
   categories: { ...DEFAULT_CATEGORIES },
+  contacts: {},
   isLoaded: false,
 
   resetObligations: () => {
@@ -68,6 +81,7 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
       obligations: {},
       installments: {},
       categories: { ...DEFAULT_CATEGORIES },
+      contacts: {},
       isLoaded: false,
     })
   },
@@ -118,6 +132,7 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
     set({
       obligations: normalizedObligations,
       installments: data.installments,
+      contacts: data.contacts ?? {},
       isLoaded: true,
     })
   },
@@ -211,6 +226,174 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
     })
 
     useSyncStore.getState().queueSyncDomain('categories')
+  },
+
+  addContact: dto => {
+    const trimmedName = dto.name.trim()
+    if (!trimmedName) {
+      throw new Error('El nombre de la persona o acreedor no puede estar vacío.')
+    }
+
+    const existing = findExactDuplicateContact(Object.values(get().contacts), trimmedName)
+    if (existing) {
+      return existing
+    }
+
+    const id = crypto.randomUUID()
+    const now = new Date().toISOString()
+    const rawRelationship = dto.relationship?.trim()
+    const trimmedRelationship =
+      rawRelationship !== undefined && rawRelationship.length > 0 ? rawRelationship : undefined
+    const rawNotes = dto.notes?.trim()
+    const trimmedNotes = rawNotes !== undefined && rawNotes.length > 0 ? rawNotes : undefined
+
+    const newContact: ThirdPartyContact = {
+      id,
+      name: trimmedName,
+      relationship: trimmedRelationship,
+      notes: trimmedNotes,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    set(state => ({
+      contacts: {
+        ...state.contacts,
+        [id]: newContact,
+      },
+    }))
+
+    useSyncStore.getState().queueSyncDomain('obligations')
+    return newContact
+  },
+
+  updateContact: (id, updates) => {
+    const existing = get().contacts[id]
+    if (!existing) return
+
+    const now = new Date().toISOString()
+    const nextName = updates.name !== undefined ? updates.name.trim() || existing.name : existing.name
+    const nextRelationship =
+      updates.relationship !== undefined
+        ? updates.relationship.trim() || undefined
+        : existing.relationship
+    const nextNotes = updates.notes !== undefined ? updates.notes.trim() || undefined : existing.notes
+    const nameChanged = nextName !== existing.name
+
+    set(state => {
+      const updatedContacts: Record<UUID, ThirdPartyContact> = {
+        ...state.contacts,
+        [id]: {
+          ...existing,
+          name: nextName,
+          relationship: nextRelationship,
+          notes: nextNotes,
+          updatedAt: now,
+        },
+      }
+
+      if (!nameChanged) {
+        return { contacts: updatedContacts }
+      }
+
+      const updatedObligations = { ...state.obligations }
+      for (const [oblId, obl] of Object.entries(updatedObligations)) {
+        if (obl.p2pMetadata?.thirdPartyContactId === id) {
+          updatedObligations[oblId] = {
+            ...obl,
+            subcategory: nextName,
+            p2pMetadata: {
+              ...obl.p2pMetadata,
+              thirdPartyName: nextName,
+            },
+            updatedAt: now,
+          }
+        }
+      }
+
+      return {
+        contacts: updatedContacts,
+        obligations: updatedObligations,
+      }
+    })
+
+    useSyncStore.getState().queueSyncDomain('obligations')
+  },
+
+  deleteContact: id => {
+    if (!get().contacts[id]) return
+    set(state => {
+      const copy = { ...state.contacts }
+      delete copy[id]
+      return { contacts: copy }
+    })
+
+    useSyncStore.getState().queueSyncDomain('obligations')
+  },
+
+  importLegacyContacts: () => {
+    const state = get()
+    const now = new Date().toISOString()
+    const nextContacts: Record<UUID, ThirdPartyContact> = { ...state.contacts }
+    const nextObligations: Record<UUID, Obligation> = { ...state.obligations }
+    const created: ThirdPartyContact[] = []
+    let hasChanges = false
+
+    for (const [oblId, obl] of Object.entries(state.obligations)) {
+      if (obl.status === 'DELETED' || obl.type !== 'P2P_DEBT' || !obl.p2pMetadata) continue
+
+      const currentLinkedId = obl.p2pMetadata.thirdPartyContactId
+      if (currentLinkedId && nextContacts[currentLinkedId]) continue
+
+      const rawName = (obl.p2pMetadata.thirdPartyName || obl.subcategory || '').trim()
+      if (!rawName) continue
+
+      const normName = normalizeContactName(rawName)
+      let target = Object.values(nextContacts).find(
+        c => normalizeContactName(c.name) === normName,
+      )
+
+      if (!target) {
+        const newContact: ThirdPartyContact = {
+          id: crypto.randomUUID(),
+          name: rawName,
+          createdAt: now,
+          updatedAt: now,
+        }
+        nextContacts[newContact.id] = newContact
+        created.push(newContact)
+        target = newContact
+        hasChanges = true
+      }
+
+      if (
+        obl.p2pMetadata.thirdPartyContactId !== target.id ||
+        obl.p2pMetadata.thirdPartyName !== target.name ||
+        obl.subcategory !== target.name
+      ) {
+        nextObligations[oblId] = {
+          ...obl,
+          subcategory: target.name,
+          p2pMetadata: {
+            ...obl.p2pMetadata,
+            thirdPartyContactId: target.id,
+            thirdPartyName: target.name,
+          },
+          updatedAt: now,
+        }
+        hasChanges = true
+      }
+    }
+
+    if (hasChanges) {
+      set({
+        contacts: nextContacts,
+        obligations: nextObligations,
+      })
+      useSyncStore.getState().queueSyncDomain('obligations')
+    }
+
+    return created
   },
 
   addObligation: dto => {

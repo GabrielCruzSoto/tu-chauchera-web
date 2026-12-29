@@ -56,8 +56,24 @@ export interface CardFeeSurcharge {
   commissionCollectionMode?: CommissionMode | undefined
 }
 
+export interface ThirdPartyContact {
+  id: UUID
+  name: string
+  relationship?: string | undefined
+  notes?: string | undefined
+  createdAt: ISODate
+  updatedAt: ISODate
+}
+
+export interface CreateThirdPartyContactDTO {
+  name: string
+  relationship?: string | undefined
+  notes?: string | undefined
+}
+
 export interface P2PMetadata {
   role: P2PRole
+  thirdPartyContactId?: UUID | undefined
   thirdPartyName: string
   cardIssuer?: string | undefined
   productDescription: string
@@ -197,6 +213,7 @@ export interface SyncMeta {
 export interface ObligationsStore {
   obligations: Record<UUID, Obligation>
   installments: Record<UUID, Installment>
+  contacts?: Record<UUID, ThirdPartyContact> | undefined
   schemaVersion?: string | undefined
 }
 

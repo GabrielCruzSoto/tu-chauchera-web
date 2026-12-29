@@ -159,11 +159,22 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
             updatedAt: '2026-09-01',
             p2pMetadata: {
               role: 'LENT_MY_CARD',
+              thirdPartyContactId: 'contact-1',
               thirdPartyName: 'Isis Paris',
               productDescription: 'Préstamo',
               baseInstallmentAmountCents: 100000,
               totalMonthlyChargeCents: 100000,
             },
+          },
+        },
+        contacts: {
+          'contact-1': {
+            id: 'contact-1',
+            name: 'Isis Paris',
+            relationship: 'Amiga',
+            notes: 'Cuenta RUT',
+            createdAt: '2026-09-01',
+            updatedAt: '2026-09-01',
           },
         },
         installments: {
@@ -184,7 +195,9 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
       expect(validated.obligations['exp-1']?.type).toBe('EXPENSE')
       expect(validated.obligations['exp-1']?.isRecurringIndefinite).toBe(true)
       expect(validated.obligations['p2p-1']?.type).toBe('P2P_DEBT')
+      expect(validated.obligations['p2p-1']?.p2pMetadata?.thirdPartyContactId).toBe('contact-1')
       expect(validated.obligations['p2p-1']?.p2pMetadata?.thirdPartyName).toBe('Isis Paris')
+      expect(validated.contacts?.['contact-1']?.name).toBe('Isis Paris')
       expect(validated.installments['inst-1']?.originalDueDate).toBe('2026-09-15')
     })
 

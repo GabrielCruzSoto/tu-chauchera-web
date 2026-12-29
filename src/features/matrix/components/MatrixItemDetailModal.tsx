@@ -4,6 +4,7 @@ import { formatCLP, toMoney } from '@/shared/types/money'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
 import { getMatrixStatusConfig, type MatrixCellStatus } from '../utils/matrixStatusStyles'
+import { isP2PPayable } from '@/features/obligations/utils/p2pRoles'
 
 export interface MatrixItemDetailPayload {
   id: string
@@ -215,7 +216,11 @@ export const MatrixItemDetailModal: React.FC<MatrixItemDetailModalProps> = ({
       ? `\n• Cuota: ${resolvedObligation.currentInstallment} de ${resolvedObligation.totalInstallments}`
       : ''
 
-    let msg = `Hola ${person}! Te comparto el detalle de tu compromiso por "${product}"${card}:\n`
+    const msgHeader = isP2PPayable(role)
+      ? `Hola ${person}! Te comparto el detalle de mi compromiso de pago por "${product}"${card}:\n`
+      : `Hola ${person}! Te comparto el detalle de tu compromiso por "${product}"${card}:\n`
+
+    let msg = msgHeader
     msg += `• Monto mensual: ${monthlyAmount}`
     msg += cuotaProgress
     msg += dueDayText
@@ -394,7 +399,11 @@ export const MatrixItemDetailModal: React.FC<MatrixItemDetailModalProps> = ({
               {item.thirdPartyName && (
                 <div className="flex flex-col">
                   <span className="text-[10px] text-slate-400 uppercase font-semibold">
-                    Persona / Tercero:
+                    {role
+                      ? isP2PPayable(role)
+                        ? 'A quién le debo:'
+                        : 'Quién me debe:'
+                      : 'Persona / Tercero:'}
                   </span>
                   <span className="font-medium text-white">{item.thirdPartyName}</span>
                 </div>

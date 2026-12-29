@@ -3,6 +3,7 @@ import type {
   Income,
   Obligation,
   Installment,
+  ThirdPartyContact,
   UUID,
   CreditCardsStore,
 } from '@/shared/types/domain'
@@ -13,6 +14,7 @@ import { getLocalISODate } from '@/shared/utils/date'
 export interface AppBackupData {
   obligations: Record<UUID, Obligation>
   installments?: Record<UUID, Installment>
+  contacts?: Record<UUID, ThirdPartyContact>
   categories: Record<UUID, Category>
   incomes: Record<UUID, Income>
   creditCards?: CreditCardsStore

@@ -354,4 +354,97 @@ describe('Financial Matrix Computation', () => {
     expect(matrix.columnTotals['2027-02']).toBe(10000)
     expect(matrix.columnTotals['2027-03']).toBe(10000)
   })
+
+  it('aggregates all four P2P roles accurately into receivables, payables, and personal expenses', () => {
+    const categories: Record<string, Category> = {
+      'cat-p2p': {
+        id: 'cat-p2p',
+        name: 'Deudas con terceros',
+        color: 'amber',
+        createdAt: '',
+        updatedAt: '',
+      },
+    }
+
+    const baseObl = (
+      id: string,
+      role: 'LENT_MY_CARD' | 'DIRECT_LOAN_GIVEN' | 'USED_THEIR_CARD' | 'DIRECT_LOAN_TAKEN',
+      name: string,
+      amount: number,
+    ): Obligation => ({
+      id,
+      categoryId: 'cat-p2p',
+      subcategory: name,
+      detail: `${role} detail`,
+      totalAmountCents: toMoney(amount),
+      totalInstallments: 1,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(amount),
+      startDate: '2026-06-10',
+      dueDay: 10,
+      status: 'PENDING',
+      type: 'P2P_DEBT',
+      p2pMetadata: {
+        role,
+        thirdPartyName: name,
+        productDescription: `${role} product`,
+        baseInstallmentAmountCents: toMoney(amount),
+        totalMonthlyChargeCents: toMoney(amount),
+      },
+      createdAt: '',
+      updatedAt: '',
+    })
+
+    const obligations: Record<string, Obligation> = {
+      'o-lent-card': baseObl('o-lent-card', 'LENT_MY_CARD', 'A', 10000),
+      'o-loan-given': baseObl('o-loan-given', 'DIRECT_LOAN_GIVEN', 'B', 20000),
+      'o-used-card': baseObl('o-used-card', 'USED_THEIR_CARD', 'C', 30000),
+      'o-loan-taken': baseObl('o-loan-taken', 'DIRECT_LOAN_TAKEN', 'D', 40000),
+    }
+
+    const installments: Record<string, Installment> = {
+      'i-1': {
+        id: 'i-1',
+        obligationId: 'o-lent-card',
+        installmentNumber: 1,
+        dueDate: '2026-06-10',
+        amountCents: toMoney(10000),
+        status: 'PENDING',
+      },
+      'i-2': {
+        id: 'i-2',
+        obligationId: 'o-loan-given',
+        installmentNumber: 1,
+        dueDate: '2026-06-10',
+        amountCents: toMoney(20000),
+        status: 'PENDING',
+      },
+      'i-3': {
+        id: 'i-3',
+        obligationId: 'o-used-card',
+        installmentNumber: 1,
+        dueDate: '2026-06-10',
+        amountCents: toMoney(30000),
+        status: 'PENDING',
+      },
+      'i-4': {
+        id: 'i-4',
+        obligationId: 'o-loan-taken',
+        installmentNumber: 1,
+        dueDate: '2026-06-10',
+        amountCents: toMoney(40000),
+        status: 'PENDING',
+      },
+    }
+
+    const matrix = computeFinancialMatrix(categories, obligations, installments, ['2026-06'])
+
+    // Receivables: LENT_MY_CARD (10k) + DIRECT_LOAN_GIVEN (20k) = 30k
+    expect(matrix.totalThirdPartyReceivables).toBe(30000)
+    // Payables: USED_THEIR_CARD (30k) + DIRECT_LOAN_TAKEN (40k) = 70k
+    expect(matrix.totalThirdPartyPayables).toBe(70000)
+    // Personal expenses include only payables (70k), not receivables
+    expect(matrix.totalPersonalExpenses).toBe(70000)
+    expect(matrix.p2pGroups).toHaveLength(4)
+  })
 })

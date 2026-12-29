@@ -11,8 +11,11 @@ import type {
 } from '@/shared/types/domain'
 import { computeDueDate } from '../utils/installmentGenerator'
 import { computeP2PInstallmentCharge } from '../utils/surchargeCalculator'
+import { isP2PReceivable, isP2PPayable, isP2PCardRole } from '../utils/p2pRoles'
+import { findExactDuplicateContact, formatContactLabel } from '../utils/contactMatching'
 import { getLocalISODate } from '@/shared/utils/date'
 import { CategorySettingsModal } from './CategorySettingsModal'
+import { ContactSettingsModal } from './ContactSettingsModal'
 
 export type ExpenseCadence = 'INDEFINITE' | 'MOMENTARY' | 'FIXED_MONTHS'
 
@@ -27,9 +30,13 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
   obligationToClone,
   onClose,
 }) => {
-  const { categories, addObligation, updateObligation, addCategory } = useObligationsStore()
+  const { categories, contacts, addObligation, updateObligation, addCategory } =
+    useObligationsStore()
 
   const categoryList = Object.values(categories).sort((a, b) =>
+    a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
+  )
+  const contactList = Object.values(contacts).sort((a, b) =>
     a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
   )
 
@@ -109,6 +116,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     return sourceObl?.annualRatePercentage ?? ''
   })
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false)
+  const [isContactModalOpen, setIsContactModalOpen] = useState(false)
 
   // Debt & Expense specific
   const [totalAmount, setTotalAmount] = useState<number>(sourceObl?.totalAmountCents ?? 0)
@@ -139,12 +147,34 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
   // P2P Specific
   const p2pMeta = sourceObl?.p2pMetadata
   const [p2pRole, setP2pRole] = useState<P2PRole>(p2pMeta?.role ?? 'LENT_MY_CARD')
+  const isP2PReceivableRole = isP2PReceivable(p2pRole)
+  const isP2PPayableRole = isP2PPayable(p2pRole)
+  const isP2PCard = isP2PCardRole(p2pRole)
+  const legacyThirdPartyName = p2pMeta?.thirdPartyName ?? ''
+  const [selectedContactId, setSelectedContactId] = useState<string>(() => {
+    if (p2pMeta?.thirdPartyContactId && contacts[p2pMeta.thirdPartyContactId]) {
+      return p2pMeta.thirdPartyContactId
+    }
+    if (p2pMeta?.thirdPartyName) {
+      const matched = findExactDuplicateContact(contactList, p2pMeta.thirdPartyName)
+      if (matched) return matched.id
+      return '__LEGACY__'
+    }
+    return ''
+  })
   const [thirdPartyName, setThirdPartyName] = useState(() => {
-    if (obligationToClone && p2pMeta?.thirdPartyName) return `${p2pMeta.thirdPartyName} (Copia)`
+    if (p2pMeta?.thirdPartyContactId && contacts[p2pMeta.thirdPartyContactId]) {
+      return contacts[p2pMeta.thirdPartyContactId]!.name
+    }
     return p2pMeta?.thirdPartyName ?? ''
   })
   const [cardIssuer, setCardIssuer] = useState(p2pMeta?.cardIssuer ?? '')
-  const [productDescription, setProductDescription] = useState(p2pMeta?.productDescription ?? '')
+  const [productDescription, setProductDescription] = useState(() => {
+    if (obligationToClone && p2pMeta?.productDescription) {
+      return `${p2pMeta.productDescription} (Copia)`
+    }
+    return p2pMeta?.productDescription ?? ''
+  })
   const [baseInstallmentAmount, setBaseInstallmentAmount] = useState<number>(() => {
     if (p2pMeta?.baseInstallmentAmountCents) return p2pMeta.baseInstallmentAmountCents
     if (sourceObl?.installmentAmountCents) return sourceObl.installmentAmountCents
@@ -256,6 +286,24 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     }
   }
 
+  const handleContactSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value
+    if (val === '__NEW_CONTACT__') {
+      setIsContactModalOpen(true)
+      return
+    }
+    setSelectedContactId(val)
+    if (val === '__LEGACY__') {
+      setThirdPartyName(legacyThirdPartyName)
+      setSubcategory(legacyThirdPartyName)
+    } else {
+      const contact = contacts[val]
+      const name = contact?.name ?? ''
+      setThirdPartyName(name)
+      setSubcategory(name)
+    }
+  }
+
   // Live P2P Surcharge calculation
   const currentSurcharges: CardFeeSurcharge | undefined =
     p2pRole === 'LENT_MY_CARD'
@@ -346,8 +394,23 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
         addObligation(payload)
       }
     } else if (activeType === 'P2P_DEBT') {
-      const finalThirdParty = thirdPartyName.trim() || subcategory.trim()
-      if (!finalThirdParty) return
+      let resolvedContactId: string | undefined
+      let finalThirdParty: string
+
+      if (selectedContactId && selectedContactId !== '__LEGACY__') {
+        const contact = contacts[selectedContactId]
+        if (!contact) return
+        resolvedContactId = contact.id
+        finalThirdParty = contact.name
+      } else if (selectedContactId === '__LEGACY__' && legacyThirdPartyName.trim()) {
+        finalThirdParty = legacyThirdPartyName.trim()
+        resolvedContactId = undefined
+      } else if (thirdPartyName.trim()) {
+        finalThirdParty = thirdPartyName.trim()
+        resolvedContactId = undefined
+      } else {
+        return
+      }
 
       const finalDetail = productDescription.trim() || detail.trim()
       const totalCharge = p2pBreakdown.totalMonthlyChargeCents
@@ -366,6 +429,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
         dueDay: cleanDueDay,
         p2pMetadata: {
           role: p2pRole,
+          thirdPartyContactId: resolvedContactId,
           thirdPartyName: finalThirdParty,
           cardIssuer: cardIssuer.trim() || undefined,
           productDescription: finalDetail,
@@ -391,14 +455,14 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !isCategoryModalOpen && !isContactModalOpen) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.body.style.overflow = prevOverflow
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [onClose])
+  }, [onClose, isCategoryModalOpen, isContactModalOpen])
 
   // Consistent input styling classes across the entire modal
   const inputClass =
@@ -1100,90 +1164,201 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
               {/* ─── TAB 3: ENTRE PERSONAS (P2P) ─── */}
               {activeType === 'P2P_DEBT' && (
                 <div className="space-y-4">
-                  {/* P2P Sub-role Selector */}
-                  <div>
-                    <div className="flex items-center h-6 mb-1.5">
+                  {/* P2P Sub-role Selector grouped by direction */}
+                  <div className="space-y-2">
+                    <div className="flex items-center h-6">
                       <label className="block text-xs font-medium text-slate-300">
                         Situación con la persona
                       </label>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setP2pRole('LENT_MY_CARD')}
-                        className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2 ${
-                          p2pRole === 'LENT_MY_CARD'
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
-                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>💳</span> Presté mi tarjeta
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setP2pRole('USED_THEIR_CARD')}
-                        className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2 ${
-                          p2pRole === 'USED_THEIR_CARD'
-                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 shadow-sm'
-                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>🛍️</span> Usé tarjeta ajena
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setP2pRole('DIRECT_LOAN_GIVEN')}
-                        className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2 ${
-                          p2pRole === 'DIRECT_LOAN_GIVEN'
-                            ? 'bg-violet-500/20 text-violet-300 border-violet-500/50 shadow-sm'
-                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>🤝</span> Préstamo directo
-                      </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/20 space-y-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 px-0.5">
+                          Me deben (Por cobrar)
+                        </div>
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            aria-pressed={p2pRole === 'LENT_MY_CARD'}
+                            onClick={() => setP2pRole('LENT_MY_CARD')}
+                            className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              p2pRole === 'LENT_MY_CARD'
+                                ? 'bg-amber-500/20 text-amber-200 border-amber-500/60 shadow-sm ring-1 ring-amber-500/30'
+                                : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:bg-slate-900'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-base">
+                              💳
+                            </span>
+                            <span className="flex flex-col">
+                              <span className="font-semibold leading-tight">
+                                Presté mi tarjeta
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-normal leading-tight">
+                                Compraron con mi tarjeta
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={p2pRole === 'DIRECT_LOAN_GIVEN'}
+                            onClick={() => setP2pRole('DIRECT_LOAN_GIVEN')}
+                            className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              p2pRole === 'DIRECT_LOAN_GIVEN'
+                                ? 'bg-amber-500/20 text-amber-200 border-amber-500/60 shadow-sm ring-1 ring-amber-500/30'
+                                : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:bg-slate-900'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-base">
+                              🤝
+                            </span>
+                            <span className="flex flex-col">
+                              <span className="font-semibold leading-tight">Presté dinero</span>
+                              <span className="text-[10px] text-slate-400 font-normal leading-tight">
+                                Préstamo directo otorgado
+                              </span>
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-rose-950/20 border border-rose-500/20 space-y-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300 px-0.5">
+                          A quién le debo (Por pagar)
+                        </div>
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            aria-pressed={p2pRole === 'USED_THEIR_CARD'}
+                            onClick={() => setP2pRole('USED_THEIR_CARD')}
+                            className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+                              p2pRole === 'USED_THEIR_CARD'
+                                ? 'bg-rose-500/20 text-rose-200 border-rose-500/60 shadow-sm ring-1 ring-rose-500/30'
+                                : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:bg-slate-900'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-base">
+                              🛍️
+                            </span>
+                            <span className="flex flex-col">
+                              <span className="font-semibold leading-tight">
+                                Usé tarjeta ajena
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-normal leading-tight">
+                                Compré con tarjeta de otro
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={p2pRole === 'DIRECT_LOAN_TAKEN'}
+                            onClick={() => setP2pRole('DIRECT_LOAN_TAKEN')}
+                            className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+                              p2pRole === 'DIRECT_LOAN_TAKEN'
+                                ? 'bg-rose-500/20 text-rose-200 border-rose-500/60 shadow-sm ring-1 ring-rose-500/30'
+                                : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:bg-slate-900'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-base">
+                              💸
+                            </span>
+                            <span className="flex flex-col">
+                              <span className="font-semibold leading-tight">
+                                Me prestaron dinero
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-normal leading-tight">
+                                Préstamo directo recibido
+                              </span>
+                            </span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
                   {/* Person & Card Details */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                     <div>
-                      <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
-                          {p2pRole === 'LENT_MY_CARD'
-                            ? '¿Quién te debe?'
-                            : p2pRole === 'USED_THEIR_CARD'
-                              ? '¿A quién le debes?'
-                              : 'Nombre de la persona'}
+                      <div className="flex justify-between items-center h-6 mb-1.5 gap-2">
+                        <label
+                          htmlFor="obl-p2p-third-party"
+                          className={`block text-xs font-semibold truncate ${
+                            isP2PPayableRole ? 'text-rose-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {isP2PPayableRole ? '¿A quién le debes?' : '¿Quién te debe?'}
                         </label>
+                        <button
+                          type="button"
+                          onClick={() => setIsContactModalOpen(true)}
+                          className="text-[11px] text-emerald-400 hover:text-emerald-300 hover:underline cursor-pointer flex items-center transition shrink-0"
+                        >
+                          + Nuevo acreedor / persona
+                        </button>
                       </div>
-                      <input
-                        type="text"
-                        value={thirdPartyName}
-                        onChange={e => {
-                          setThirdPartyName(e.target.value)
-                          setSubcategory(e.target.value)
-                        }}
+                      <select
+                        id="obl-p2p-third-party"
+                        value={selectedContactId}
+                        onChange={handleContactSelectChange}
                         required
-                        placeholder="Ej. Juan Pérez (Hermano)"
-                        className={inputClass}
-                      />
+                        className={selectClass}
+                      >
+                        <option value="" disabled>
+                          {isP2PPayableRole
+                            ? 'Selecciona a quién le debes...'
+                            : 'Selecciona quién te debe...'}
+                        </option>
+                        {selectedContactId === '__LEGACY__' && legacyThirdPartyName && (
+                          <option value="__LEGACY__">
+                            {legacyThirdPartyName} (sin registrar)
+                          </option>
+                        )}
+                        {contactList.map(contact => (
+                          <option key={contact.id} value={contact.id}>
+                            {formatContactLabel(contact)}
+                          </option>
+                        ))}
+                        <option value="__NEW_CONTACT__" className="text-emerald-400 font-medium">
+                          + Registrar nueva persona / acreedor...
+                        </option>
+                      </select>
+                      {contactList.length === 0 && selectedContactId !== '__LEGACY__' && (
+                        <div className="mt-1.5 text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                          <span>Aún no tienes personas registradas.</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsContactModalOpen(true)}
+                            className="text-emerald-400 hover:text-emerald-300 underline font-medium cursor-pointer"
+                          >
+                            Registrar ahora
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-p2p-card-issuer"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           {p2pRole === 'LENT_MY_CARD'
                             ? 'Tarjeta de crédito utilizada'
                             : p2pRole === 'USED_THEIR_CARD'
                               ? 'Tarjeta de origen del titular'
-                              : 'Concepto / Medio'}
+                              : 'Medio / Cuenta (Opcional)'}
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-card-issuer"
                         type="text"
                         value={cardIssuer}
                         onChange={e => setCardIssuer(e.target.value)}
-                        placeholder="Ej. CMR Falabella, Santander Visa"
+                        placeholder={
+                          isP2PCard
+                            ? 'Ej. CMR Falabella, Santander Visa'
+                            : 'Ej. Transferencia, Efectivo, Cuenta RUT'
+                        }
                         className={inputClass}
                       />
                     </div>
@@ -1191,11 +1366,17 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                   <div>
                     <div className="flex items-center h-6 mb-1.5">
-                      <label className="block text-xs font-medium text-slate-300">
-                        Producto / Descripción de la compra
+                      <label
+                        htmlFor="obl-p2p-product"
+                        className="block text-xs font-medium text-slate-300"
+                      >
+                        {isP2PCard
+                          ? 'Producto / Descripción de la compra'
+                          : 'Motivo / Concepto del préstamo'}
                       </label>
                     </div>
                     <input
+                      id="obl-p2p-product"
                       type="text"
                       value={productDescription}
                       onChange={e => {
@@ -1203,7 +1384,11 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                         setDetail(e.target.value)
                       }}
                       required
-                      placeholder="Ej. Smart TV Samsung 55 en 12 cuotas"
+                      placeholder={
+                        isP2PCard
+                          ? 'Ej. Smart TV Samsung 55 en 12 cuotas'
+                          : 'Ej. Préstamo personal, arreglo de auto'
+                      }
                       className={inputClass}
                     />
                   </div>
@@ -1212,48 +1397,62 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
-                          Monto Total Producto / Compra (CLP)
+                        <label
+                          htmlFor="obl-p2p-total"
+                          className="block text-xs font-medium text-slate-300"
+                        >
+                          {isP2PCard
+                            ? 'Monto Total Producto / Compra (CLP)'
+                            : 'Monto Total del Préstamo (CLP)'}
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-total"
                         type="number"
                         min={0}
                         value={totalAmount || ''}
                         onChange={e => handleP2PTotalAmountChange(Number(e.target.value))}
                         required
-                        placeholder="Ej. 839990"
+                        placeholder={isP2PCard ? 'Ej. 839990' : 'Ej. 500000'}
                         className={inputClass}
                       />
                     </div>
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
-                          Cuota Base Producto (CLP)
+                        <label
+                          htmlFor="obl-p2p-base-installment"
+                          className="block text-xs font-medium text-slate-300"
+                        >
+                          {isP2PCard ? 'Cuota Base Producto (CLP)' : 'Monto por Cuota (CLP)'}
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-base-installment"
                         type="number"
                         min={0}
                         value={baseInstallmentAmount || ''}
                         onChange={e => handleP2PBaseInstallmentChange(Number(e.target.value))}
                         required
-                        placeholder="Ej. 209998"
+                        placeholder={isP2PCard ? 'Ej. 209998' : 'Ej. 45000'}
                         className={inputClass}
                       />
                     </div>
                   </div>
 
-                  {/* Cuotas: Total, Pagadas y Próxima Cuota */}
+                  {/* Cuotas: Total, Pagadas/Cobradas y Próxima Cuota */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-p2p-total-inst"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Total Cuotas
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-total-inst"
                         type="number"
                         min={1}
                         max={600}
@@ -1266,11 +1465,17 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-amber-400">
-                          Cuotas Pagadas
+                        <label
+                          htmlFor="obl-p2p-paid-inst"
+                          className={`block text-xs font-medium ${
+                            isP2PPayableRole ? 'text-rose-400' : 'text-amber-400'
+                          }`}
+                        >
+                          {isP2PReceivableRole ? 'Cuotas Cobradas' : 'Cuotas Pagadas'}
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-paid-inst"
                         type="number"
                         min={0}
                         max={totalInstallments - 1}
@@ -1282,11 +1487,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-p2p-current-inst"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Próxima Cuota (Actual)
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-current-inst"
                         type="number"
                         min={1}
                         max={totalInstallments}
@@ -1298,15 +1507,19 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                     </div>
                   </div>
 
-                  {/* Día de cobro y Fecha de inicio */}
+                  {/* Día de cobro/pago y Fecha de inicio */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
-                          Día Cobro/Pago
+                        <label
+                          htmlFor="obl-p2p-due-day"
+                          className="block text-xs font-medium text-slate-300"
+                        >
+                          {isP2PReceivableRole ? 'Día de Cobro' : 'Día de Pago'}
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-due-day"
                         type="number"
                         min={1}
                         max={31}
@@ -1319,11 +1532,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
                     <div>
                       <div className="flex items-center h-6 mb-1.5">
-                        <label className="block text-xs font-medium text-slate-300">
+                        <label
+                          htmlFor="obl-p2p-start-date"
+                          className="block text-xs font-medium text-slate-300"
+                        >
                           Fecha Inicio (Cuota 1)
                         </label>
                       </div>
                       <input
+                        id="obl-p2p-start-date"
                         type="date"
                         value={startDate}
                         onChange={e => setStartDate(e.target.value)}
@@ -1493,23 +1710,34 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   {/* Proyección Preview */}
                   <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-400 space-y-2">
                     <div className="font-semibold text-slate-200 flex justify-between items-center pb-1.5 border-b border-slate-800/80">
-                      <span>Proyección del Compromiso P2P:</span>
-                      <span className="text-amber-400 font-bold">
-                        {paidCount} pagadas / {pendingCount} pendientes ({totalInstallments} total)
+                      <span>
+                        {isP2PPayableRole
+                          ? 'Proyección de Deuda (A quién le debo):'
+                          : 'Proyección por Cobrar (Me deben):'}
+                      </span>
+                      <span
+                        className={`font-bold ${isP2PPayableRole ? 'text-rose-400' : 'text-amber-400'}`}
+                      >
+                        {paidCount} {isP2PReceivableRole ? 'cobradas' : 'pagadas'} / {pendingCount}{' '}
+                        pendientes ({totalInstallments} total)
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                       <div>
-                        Monto ya cancelado:{' '}
+                        {isP2PReceivableRole ? 'Monto ya cobrado:' : 'Monto ya pagado:'}{' '}
                         <span className="text-slate-200 font-medium">
-                          {formatCLP(toMoney(paidCount * baseInstallmentAmount))}
+                          {formatCLP(toMoney(paidCount * p2pBreakdown.totalMonthlyChargeCents))}
                         </span>
                       </div>
                       <div>
-                        Saldo restante:{' '}
-                        <span className="text-amber-300 font-bold">
-                          {formatCLP(toMoney(pendingCount * baseInstallmentAmount))}
+                        {isP2PReceivableRole
+                          ? 'Saldo restante por cobrar:'
+                          : 'Saldo restante por pagar:'}{' '}
+                        <span
+                          className={`font-bold ${isP2PPayableRole ? 'text-rose-300' : 'text-amber-300'}`}
+                        >
+                          {formatCLP(toMoney(pendingCount * p2pBreakdown.totalMonthlyChargeCents))}
                         </span>
                       </div>
                     </div>
@@ -1548,7 +1776,9 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   activeType === 'EXPENSE'
                     ? 'bg-sky-600 hover:bg-sky-500'
                     : activeType === 'P2P_DEBT'
-                      ? 'bg-amber-600 hover:bg-amber-500'
+                      ? isP2PPayableRole
+                        ? 'bg-rose-600 hover:bg-rose-500'
+                        : 'bg-amber-600 hover:bg-amber-500'
                       : 'bg-emerald-600 hover:bg-emerald-500'
                 }`}
               >
@@ -1569,6 +1799,18 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
           onCategoryCreated={newCat => {
             setCategoryId(newCat.id)
             setIsCategoryModalOpen(false)
+          }}
+        />
+      )}
+
+      {isContactModalOpen && (
+        <ContactSettingsModal
+          onClose={() => setIsContactModalOpen(false)}
+          onContactSelected={contact => {
+            setSelectedContactId(contact.id)
+            setThirdPartyName(contact.name)
+            setSubcategory(contact.name)
+            setIsContactModalOpen(false)
           }}
         />
       )}
