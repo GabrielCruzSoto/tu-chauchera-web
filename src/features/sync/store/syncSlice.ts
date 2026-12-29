@@ -112,6 +112,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
             const payload: ObligationsStore = {
               obligations: state.obligations,
               installments: state.installments,
+              contacts: state.contacts,
             }
             return wrapDomainEnvelope('obligations', payload)
           }

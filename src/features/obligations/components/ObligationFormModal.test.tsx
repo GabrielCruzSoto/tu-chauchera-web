@@ -20,6 +20,7 @@ describe('ObligationFormModal Integration', () => {
           updatedAt: '',
         },
       },
+      contacts: {},
       isLoaded: true,
     })
   })
@@ -106,7 +107,7 @@ describe('ObligationFormModal Integration', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('creates a P2P Debt with card surcharge calculation in Entre Personas tab', () => {
+  it('creates a P2P Debt with card surcharge calculation by registering a contact from the dropdown', () => {
     const onClose = vi.fn()
     render(<ObligationFormModal onClose={onClose} />)
 
@@ -114,21 +115,29 @@ describe('ObligationFormModal Integration', () => {
     const p2pTab = screen.getByRole('button', { name: /Entre Personas/i })
     fireEvent.click(p2pTab)
 
-    // Fill Person Name
-    const personInput = screen.getByPlaceholderText(/Juan Pérez/i)
-    fireEvent.change(personInput, { target: { value: 'Carlos Soto' } })
-
-    // Fill Card Issuer
+    // Fill Card Issuer, Product, Base installment first to verify state survives contact creation
     const cardInput = screen.getByPlaceholderText(/CMR Falabella, Santander/i)
     fireEvent.change(cardInput, { target: { value: 'CMR Falabella' } })
 
-    // Fill Product
     const prodInput = screen.getByPlaceholderText(/Smart TV Samsung/i)
     fireEvent.change(prodInput, { target: { value: 'PlayStation 5' } })
 
-    // Fill Base installment
     const amountInput = screen.getByPlaceholderText(/209998|45000/i)
     fireEvent.change(amountInput, { target: { value: '50000' } })
+
+    // Open ContactSettingsModal via dropdown __NEW_CONTACT__ option
+    const personSelect = screen.getByLabelText('¿Quién te debe?')
+    fireEvent.change(personSelect, { target: { value: '__NEW_CONTACT__' } })
+
+    expect(screen.getByText('Registro de Personas y Acreedores')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Nombre completo \/ Alias/i), {
+      target: { value: 'Carlos Soto' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Registrar Persona' }))
+
+    expect(screen.queryByText('Registro de Personas y Acreedores')).not.toBeInTheDocument()
+    expect(cardInput).toHaveValue('CMR Falabella')
+    expect(prodInput).toHaveValue('PlayStation 5')
 
     // Check maintenance fee
     const maintenanceCheckbox = screen.getByLabelText(/Traspasar Mantención/i)
@@ -139,9 +148,12 @@ describe('ObligationFormModal Integration', () => {
 
     const state = useObligationsStore.getState()
     const addedObl = Object.values(state.obligations)[0]
+    const contact = Object.values(state.contacts).find(c => c.name === 'Carlos Soto')
+    expect(contact).toBeDefined()
     expect(addedObl).toBeDefined()
     expect(addedObl?.type).toBe('P2P_DEBT')
     expect(addedObl?.subcategory).toBe('Carlos Soto')
+    expect(addedObl?.p2pMetadata?.thirdPartyContactId).toBe(contact?.id)
     expect(addedObl?.p2pMetadata?.thirdPartyName).toBe('Carlos Soto')
     expect(addedObl?.p2pMetadata?.cardIssuer).toBe('CMR Falabella')
     // Base 50000 + maintenance 3500 = 53500
@@ -180,6 +192,7 @@ describe('ObligationFormModal Integration', () => {
           updatedAt: '',
         },
       },
+      contacts: {},
       isLoaded: true,
     })
 
@@ -314,5 +327,209 @@ describe('ObligationFormModal Integration', () => {
     const state = useObligationsStore.getState()
     expect(Object.keys(state.obligations)).toHaveLength(0)
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('creates a DIRECT_LOAN_TAKEN ("Me prestaron dinero") payable obligation with "¿A quién le debes?" select and no card surcharges', () => {
+    const contact = useObligationsStore.getState().addContact({
+      name: 'María González',
+      relationship: 'Tía',
+    })
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Me prestaron dinero/i }))
+
+    expect(screen.getByLabelText('¿A quién le debes?')).toBeInTheDocument()
+    expect(screen.queryByText(/Traspaso de Costos de Tarjeta/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/Proyección de Deuda \(A quién le debo\)/i)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('¿A quién le debes?'), {
+      target: { value: contact.id },
+    })
+    fireEvent.change(screen.getByLabelText(/Medio \/ Cuenta/i), {
+      target: { value: 'Transferencia Cuenta RUT' },
+    })
+    fireEvent.change(screen.getByLabelText(/Motivo \/ Concepto del préstamo/i), {
+      target: { value: 'Arreglo del auto' },
+    })
+    fireEvent.change(screen.getByLabelText(/Monto Total del Préstamo/i), {
+      target: { value: '600000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), {
+      target: { value: '6' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+
+    const state = useObligationsStore.getState()
+    const addedObl = Object.values(state.obligations)[0]
+    expect(addedObl).toBeDefined()
+    expect(addedObl?.type).toBe('P2P_DEBT')
+    expect(addedObl?.subcategory).toBe('María González')
+    expect(addedObl?.p2pMetadata?.role).toBe('DIRECT_LOAN_TAKEN')
+    expect(addedObl?.p2pMetadata?.thirdPartyContactId).toBe(contact.id)
+    expect(addedObl?.p2pMetadata?.thirdPartyName).toBe('María González')
+    expect(addedObl?.p2pMetadata?.cardIssuer).toBe('Transferencia Cuenta RUT')
+    expect(addedObl?.p2pMetadata?.productDescription).toBe('Arreglo del auto')
+    expect(addedObl?.installmentAmountCents).toBe(100000)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('creates a USED_THEIR_CARD payable obligation with card fields and no surcharge section', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Pedro Díaz' })
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Usé tarjeta ajena/i }))
+
+    expect(screen.getByLabelText('¿A quién le debes?')).toBeInTheDocument()
+    expect(screen.getByLabelText('Tarjeta de origen del titular')).toBeInTheDocument()
+    expect(screen.queryByText(/Traspaso de Costos de Tarjeta/i)).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('¿A quién le debes?'), {
+      target: { value: contact.id },
+    })
+    fireEvent.change(screen.getByLabelText('Tarjeta de origen del titular'), {
+      target: { value: 'Visa Santander' },
+    })
+    fireEvent.change(screen.getByLabelText(/Producto \/ Descripción de la compra/i), {
+      target: { value: 'Notebook' },
+    })
+    fireEvent.change(screen.getByLabelText(/Monto Total Producto \/ Compra/i), {
+      target: { value: '900000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), {
+      target: { value: '3' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+
+    const state = useObligationsStore.getState()
+    const addedObl = Object.values(state.obligations)[0]
+    expect(addedObl?.type).toBe('P2P_DEBT')
+    expect(addedObl?.p2pMetadata?.role).toBe('USED_THEIR_CARD')
+    expect(addedObl?.p2pMetadata?.thirdPartyContactId).toBe(contact.id)
+    expect(addedObl?.p2pMetadata?.thirdPartyName).toBe('Pedro Díaz')
+    expect(addedObl?.p2pMetadata?.cardIssuer).toBe('Visa Santander')
+    expect(addedObl?.installmentAmountCents).toBe(300000)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('creates a DIRECT_LOAN_GIVEN receivable obligation without card surcharges', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Ana Morales' })
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Presté dinero/i }))
+
+    expect(screen.getByLabelText('¿Quién te debe?')).toBeInTheDocument()
+    expect(screen.queryByText(/Traspaso de Costos de Tarjeta/i)).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('¿Quién te debe?'), {
+      target: { value: contact.id },
+    })
+    fireEvent.change(screen.getByLabelText(/Motivo \/ Concepto del préstamo/i), {
+      target: { value: 'Ayuda arriendo' },
+    })
+    fireEvent.change(screen.getByLabelText(/Monto Total del Préstamo/i), {
+      target: { value: '200000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), {
+      target: { value: '2' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+
+    const state = useObligationsStore.getState()
+    const addedObl = Object.values(state.obligations)[0]
+    expect(addedObl?.type).toBe('P2P_DEBT')
+    expect(addedObl?.p2pMetadata?.role).toBe('DIRECT_LOAN_GIVEN')
+    expect(addedObl?.p2pMetadata?.thirdPartyContactId).toBe(contact.id)
+    expect(addedObl?.p2pMetadata?.thirdPartyName).toBe('Ana Morales')
+    expect(addedObl?.installmentAmountCents).toBe(100000)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('edits an existing linked and legacy DIRECT_LOAN_TAKEN obligation preserving state', () => {
+    const contactA = useObligationsStore.getState().addContact({ name: 'Luis Rojas' })
+    const contactB = useObligationsStore.getState().addContact({ name: 'Luis Rojas (Primo)' })
+    const onClose = vi.fn()
+    const existingLoan: Obligation = {
+      id: 'p2p-loan-edit',
+      type: 'P2P_DEBT',
+      categoryId: 'cat-bancos',
+      subcategory: 'Luis Rojas',
+      detail: 'Préstamo mudanza',
+      totalAmountCents: toMoney(300000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(100000),
+      startDate: '2026-01-10',
+      dueDay: 10,
+      status: 'PENDING',
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyContactId: contactA.id,
+        thirdPartyName: 'Luis Rojas',
+        cardIssuer: 'Efectivo',
+        productDescription: 'Préstamo mudanza',
+        baseInstallmentAmountCents: toMoney(100000),
+        totalMonthlyChargeCents: toMoney(100000),
+      },
+      createdAt: '',
+      updatedAt: '',
+    }
+
+    useObligationsStore.setState({
+      obligations: { [existingLoan.id]: existingLoan },
+    })
+
+    const { unmount } = render(
+      <ObligationFormModal obligationToEdit={existingLoan} onClose={onClose} />,
+    )
+
+    expect(screen.getByRole('button', { name: /Me prestaron dinero/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByLabelText('¿A quién le debes?')).toHaveValue(contactA.id)
+
+    fireEvent.change(screen.getByLabelText('¿A quién le debes?'), {
+      target: { value: contactB.id },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+
+    const updated = useObligationsStore.getState().obligations['p2p-loan-edit']
+    expect(updated?.subcategory).toBe('Luis Rojas (Primo)')
+    expect(updated?.p2pMetadata?.role).toBe('DIRECT_LOAN_TAKEN')
+    expect(updated?.p2pMetadata?.thirdPartyContactId).toBe(contactB.id)
+    expect(updated?.p2pMetadata?.thirdPartyName).toBe('Luis Rojas (Primo)')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    unmount()
+
+    // Legacy unlinked obligation displays "(sin registrar)" option and preserves its name
+    const legacyLoan: Obligation = {
+      ...existingLoan,
+      id: 'p2p-legacy',
+      subcategory: 'Tío Jorge',
+      p2pMetadata: {
+        ...existingLoan.p2pMetadata!,
+        thirdPartyContactId: undefined,
+        thirdPartyName: 'Tío Jorge',
+      },
+    }
+    useObligationsStore.setState(prev => ({
+      obligations: { ...prev.obligations, [legacyLoan.id]: legacyLoan },
+    }))
+    render(<ObligationFormModal obligationToEdit={legacyLoan} onClose={onClose} />)
+    expect(screen.getByLabelText('¿A quién le debes?')).toHaveValue('__LEGACY__')
+    expect(screen.getByRole('option', { name: 'Tío Jorge (sin registrar)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    expect(useObligationsStore.getState().obligations['p2p-legacy']?.p2pMetadata?.thirdPartyName).toBe(
+      'Tío Jorge',
+    )
   })
 })

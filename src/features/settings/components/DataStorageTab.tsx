@@ -14,7 +14,7 @@ import type { DriveStorageMetrics } from '@/shared/types/settings'
 
 export const DataStorageTab: React.FC = () => {
   const { accessToken } = useAuthStore()
-  const { obligations, categories, installments } = useObligationsStore()
+  const { obligations, categories, installments, contacts } = useObligationsStore()
   const { incomes } = useIncomeStore()
   const { accounts, purchases } = useCreditCardStore()
   const { preferences } = useSettingsStore()
@@ -67,6 +67,7 @@ export const DataStorageTab: React.FC = () => {
           obligations,
           categories,
           installments,
+          contacts,
           incomes,
           creditCards: { accounts, purchases },
           preferences,

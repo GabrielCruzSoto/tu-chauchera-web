@@ -27,10 +27,20 @@ describe('SettingsView', () => {
     render(<SettingsView />)
 
     expect(screen.getByText('🏷️ Categorías')).toBeInTheDocument()
+    expect(screen.getByText('👥 Personas & Acreedores')).toBeInTheDocument()
     expect(screen.getByText('👤 Usuario & Preferencias')).toBeInTheDocument()
     expect(screen.getByText('💾 Almacenamiento & Bóveda')).toBeInTheDocument()
     expect(screen.getByText('💬 Soporte & Ayuda')).toBeInTheDocument()
     expect(screen.getByText(/mantenedor de categorías/i)).toBeInTheDocument()
+  })
+
+  it('switches to Contacts tab when clicked', () => {
+    render(<SettingsView />)
+
+    const contactsTabBtn = screen.getByRole('tab', { name: /👥 personas & acreedores/i })
+    fireEvent.click(contactsTabBtn)
+
+    expect(screen.getByText(/mantenedor de personas y acreedores/i)).toBeInTheDocument()
   })
 
   it('switches to User Profile tab when clicked', () => {

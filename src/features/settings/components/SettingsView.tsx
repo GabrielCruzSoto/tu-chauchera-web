@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { CategoryManagerTab } from './CategoryManagerTab'
+import { ContactManagerTab } from './ContactManagerTab'
 import { UserProfileTab } from './UserProfileTab'
 import { DataStorageTab } from './DataStorageTab'
 import { SupportTab } from './SupportTab'
 
-type SettingsTab = 'categories' | 'profile' | 'storage' | 'support'
+type SettingsTab = 'categories' | 'contacts' | 'profile' | 'storage' | 'support'
 
 export interface SettingsViewProps {
   onOpenPrivacy?: (() => void) | undefined
@@ -16,6 +17,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPrivacy, onOpe
 
   const tabs = [
     { id: 'categories', label: '🏷️ Categorías' },
+    { id: 'contacts', label: '👥 Personas & Acreedores' },
     { id: 'profile', label: '👤 Usuario & Preferencias' },
     { id: 'storage', label: '💾 Almacenamiento & Bóveda' },
     { id: 'support', label: '💬 Soporte & Ayuda' },
@@ -63,6 +65,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPrivacy, onOpe
       {/* Tab Panels */}
       <div className="pt-2">
         {activeTab === 'categories' && <CategoryManagerTab />}
+        {activeTab === 'contacts' && <ContactManagerTab />}
         {activeTab === 'profile' && <UserProfileTab />}
         {activeTab === 'storage' && <DataStorageTab />}
         {activeTab === 'support' && (

@@ -226,7 +226,7 @@ describe('ObligationsList Component', () => {
     expect(screen.getByText('Refrigerador NoFrost QA')).toBeInTheDocument()
 
     // Switch to Todos
-    const filterTodos = screen.getByRole('button', { name: /^Todos/i })
+    const filterTodos = screen.getByRole('button', { name: /^Todos \(/i })
     fireEvent.click(filterTodos)
     expect(screen.getByText('Internet Fibra Óptica QA')).toBeInTheDocument()
     expect(screen.getByText('Refrigerador NoFrost QA')).toBeInTheDocument()
@@ -276,5 +276,201 @@ describe('ObligationsList Component', () => {
     expect(screen.getByText('No hay obligaciones registradas')).toBeInTheDocument()
     expect(screen.getByText('registradas')).toBeInTheDocument()
     expect(screen.getByText('Total Obligaciones')).toBeInTheDocument()
+  })
+
+  it('displays P2P direction badges, sub-filters by Me deben vs A quién le debo, and hides WhatsApp cobro on payables', () => {
+    useObligationsStore.setState({
+      obligations: {
+        'obl-lent-card': {
+          id: 'obl-lent-card',
+          categoryId: 'cat-bancos',
+          subcategory: 'Carlos Soto',
+          detail: 'TV',
+          totalAmountCents: toMoney(300000),
+          totalInstallments: 3,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(100000),
+          startDate: '2026-09-01',
+          dueDay: 10,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'LENT_MY_CARD',
+            thirdPartyName: 'Carlos Soto',
+            productDescription: 'TV',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-loan-taken': {
+          id: 'obl-loan-taken',
+          categoryId: 'cat-bancos',
+          subcategory: 'María González',
+          detail: 'Préstamo efectivo',
+          totalAmountCents: toMoney(200000),
+          totalInstallments: 2,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(100000),
+          startDate: '2026-09-01',
+          dueDay: 15,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_TAKEN',
+            thirdPartyName: 'María González',
+            productDescription: 'Préstamo efectivo',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-used-card': {
+          id: 'obl-used-card',
+          categoryId: 'cat-bancos',
+          subcategory: 'Pedro Díaz',
+          detail: 'Monitor',
+          totalAmountCents: toMoney(150000),
+          totalInstallments: 3,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(50000),
+          startDate: '2026-09-01',
+          dueDay: 20,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'USED_THEIR_CARD',
+            thirdPartyName: 'Pedro Díaz',
+            productDescription: 'Monitor',
+            baseInstallmentAmountCents: toMoney(50000),
+            totalMonthlyChargeCents: toMoney(50000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      categories: {
+        'cat-bancos': {
+          id: 'cat-bancos',
+          name: 'Deudas con terceros',
+          color: 'amber',
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      installments: {},
+      isLoaded: true,
+    })
+
+    render(<ObligationsList />)
+
+    // Sub-filter bar hidden initially on ALL
+    expect(screen.queryByTestId('p2p-direction-filter-bar')).not.toBeInTheDocument()
+
+    // Select Terceros filter
+    fireEvent.click(screen.getByRole('button', { name: /Terceros/i }))
+    expect(screen.getByTestId('p2p-direction-filter-bar')).toBeInTheDocument()
+
+    // Badges for all three roles present
+    expect(screen.getByText('💳 Presté tarjeta · Me deben')).toBeInTheDocument()
+    expect(screen.getByText('💸 Me prestaron · Le debo')).toBeInTheDocument()
+    expect(screen.getByText('🛍️ Usé tarjeta · Le debo')).toBeInTheDocument()
+
+    // Only 1 WhatsApp cobro button (for Carlos Soto, receivable)
+    expect(screen.getAllByTitle('Copiar cobro WhatsApp para el tercero')).toHaveLength(1)
+
+    // Filter to A quién le debo (2 items)
+    fireEvent.click(screen.getByRole('button', { name: /A quién le debo \(2\)/i }))
+    expect(screen.queryByText('Carlos Soto')).not.toBeInTheDocument()
+    expect(screen.getByText('María González')).toBeInTheDocument()
+    expect(screen.getByText('Pedro Díaz')).toBeInTheDocument()
+    expect(screen.queryByTitle('Copiar cobro WhatsApp para el tercero')).not.toBeInTheDocument()
+
+    // Filter to Me deben (1 item)
+    fireEvent.click(screen.getByRole('button', { name: /Me deben \(1\)/i }))
+    expect(screen.getByText('Carlos Soto')).toBeInTheDocument()
+    expect(screen.queryByText('María González')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pedro Díaz')).not.toBeInTheDocument()
+  })
+
+  it('opens Acreedores / Personas modal and filters Terceros by registered contact', () => {
+    const jonathan = {
+      id: 'contact-jonathan',
+      name: 'Jonathan',
+      relationship: 'Amigo',
+      createdAt: '',
+      updatedAt: '',
+    }
+    useObligationsStore.setState({
+      contacts: { [jonathan.id]: jonathan },
+      obligations: {
+        'obl-j': {
+          id: 'obl-j',
+          categoryId: 'cat-bancos',
+          subcategory: 'Jonathan',
+          detail: 'Préstamo auto',
+          totalAmountCents: toMoney(100000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(100000),
+          startDate: '2026-09-01',
+          dueDay: 10,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_TAKEN',
+            thirdPartyContactId: jonathan.id,
+            thirdPartyName: 'Jonathan',
+            productDescription: 'Préstamo auto',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-other': {
+          id: 'obl-other',
+          categoryId: 'cat-bancos',
+          subcategory: 'Sofía',
+          detail: 'Cena',
+          totalAmountCents: toMoney(30000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(30000),
+          startDate: '2026-09-01',
+          dueDay: 15,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_GIVEN',
+            thirdPartyName: 'Sofía',
+            productDescription: 'Cena',
+            baseInstallmentAmountCents: toMoney(30000),
+            totalMonthlyChargeCents: toMoney(30000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      installments: {},
+      isLoaded: true,
+    })
+
+    render(<ObligationsList />)
+
+    // Open Acreedores modal
+    fireEvent.click(screen.getByRole('button', { name: /Acreedores \/ Personas/i }))
+    expect(screen.getByText('Registro de Personas y Acreedores')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByText('Registro de Personas y Acreedores')).not.toBeInTheDocument()
+
+    // Filter by registered contact under Terceros
+    fireEvent.click(screen.getByRole('button', { name: /Terceros/i }))
+    const contactSelect = screen.getByLabelText('Filtrar por persona o acreedor')
+    fireEvent.change(contactSelect, { target: { value: jonathan.id } })
+    expect(screen.getByText('Jonathan')).toBeInTheDocument()
+    expect(screen.queryByText('Sofía')).not.toBeInTheDocument()
   })
 })
