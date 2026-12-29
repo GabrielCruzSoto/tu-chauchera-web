@@ -71,6 +71,8 @@ export interface CreateThirdPartyContactDTO {
   notes?: string | undefined
 }
 
+export type P2PInstallmentScheduleMode = 'FIXED' | 'VARIABLE'
+
 export interface P2PMetadata {
   role: P2PRole
   thirdPartyContactId?: UUID | undefined
@@ -78,6 +80,10 @@ export interface P2PMetadata {
   cardIssuer?: string | undefined
   productDescription: string
   baseInstallmentAmountCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
+  principalAmountCents?: Money | undefined
+  interestAmountCents?: Money | undefined
+  installmentScheduleMode?: P2PInstallmentScheduleMode | undefined
+  customInstallmentAmountsCents?: Money[] | undefined
   surcharges?: CardFeeSurcharge | undefined
   totalMonthlyChargeCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
   linkedPaymentDueDay?: number | undefined

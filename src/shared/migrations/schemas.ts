@@ -11,6 +11,7 @@ import type {
   CommissionMode,
   CardFeeSurcharge,
   P2PMetadata,
+  P2PInstallmentScheduleMode,
   ThirdPartyContact,
   InstallmentStatus,
   IncomeType,
@@ -104,6 +105,12 @@ export const p2pMetadataSchema = z
     cardIssuer: z.string().optional(),
     productDescription: z.string(),
     baseInstallmentAmountCents: moneySchema,
+    principalAmountCents: moneySchema.optional(),
+    interestAmountCents: moneySchema.optional(),
+    installmentScheduleMode: z
+      .enum(['FIXED', 'VARIABLE'] as const satisfies readonly P2PInstallmentScheduleMode[])
+      .optional(),
+    customInstallmentAmountsCents: z.array(moneySchema).optional(),
     surcharges: cardFeeSurchargeSchema.optional(),
     totalMonthlyChargeCents: moneySchema,
     linkedPaymentDueDay: z.number().int().min(1).max(31).optional(),

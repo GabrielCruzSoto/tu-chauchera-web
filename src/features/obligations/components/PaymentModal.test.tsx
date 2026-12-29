@@ -110,4 +110,44 @@ describe('PaymentModal Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /Cerrar modal/i }))
     expect(mockClose).toHaveBeenCalledTimes(2)
   })
+
+  it('uses the specific variable installment amount without showing a false surcharge warning', () => {
+    const variableObl: Obligation = {
+      ...sampleObl,
+      id: 'obl-var',
+      type: 'P2P_DEBT',
+      subcategory: 'Jonathan',
+      totalAmountCents: toMoney(800000),
+      totalInstallments: 3,
+      installmentAmountCents: toMoney(250000),
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyName: 'Jonathan',
+        productDescription: 'Préstamo variable',
+        baseInstallmentAmountCents: toMoney(250000),
+        principalAmountCents: toMoney(500000),
+        interestAmountCents: toMoney(300000),
+        installmentScheduleMode: 'VARIABLE',
+        customInstallmentAmountsCents: [toMoney(250000), toMoney(250000), toMoney(300000)],
+        totalMonthlyChargeCents: toMoney(250000),
+      },
+    }
+
+    const thirdInstallment: Installment = {
+      id: 'inst-var-3',
+      obligationId: 'obl-var',
+      installmentNumber: 3,
+      dueDate: '2026-08-10',
+      amountCents: toMoney(300000),
+      status: 'PENDING',
+    }
+
+    render(
+      <PaymentModal installment={thirdInstallment} obligation={variableObl} onClose={mockClose} />,
+    )
+
+    expect(screen.getByText('$300.000')).toBeInTheDocument()
+    expect(screen.queryByText(/recargo \/ mora/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Pago con recargo detectado/i)).not.toBeInTheDocument()
+  })
 })

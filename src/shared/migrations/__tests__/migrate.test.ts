@@ -163,6 +163,10 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
               thirdPartyName: 'Isis Paris',
               productDescription: 'Préstamo',
               baseInstallmentAmountCents: 100000,
+              principalAmountCents: 500000,
+              interestAmountCents: 300000,
+              installmentScheduleMode: 'VARIABLE',
+              customInstallmentAmountsCents: [250000, 250000, 300000],
               totalMonthlyChargeCents: 100000,
             },
           },
@@ -197,6 +201,12 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
       expect(validated.obligations['p2p-1']?.type).toBe('P2P_DEBT')
       expect(validated.obligations['p2p-1']?.p2pMetadata?.thirdPartyContactId).toBe('contact-1')
       expect(validated.obligations['p2p-1']?.p2pMetadata?.thirdPartyName).toBe('Isis Paris')
+      expect(validated.obligations['p2p-1']?.p2pMetadata?.principalAmountCents).toBe(500000)
+      expect(validated.obligations['p2p-1']?.p2pMetadata?.interestAmountCents).toBe(300000)
+      expect(validated.obligations['p2p-1']?.p2pMetadata?.installmentScheduleMode).toBe('VARIABLE')
+      expect(validated.obligations['p2p-1']?.p2pMetadata?.customInstallmentAmountsCents).toEqual([
+        250000, 250000, 300000,
+      ])
       expect(validated.contacts?.['contact-1']?.name).toBe('Isis Paris')
       expect(validated.installments['inst-1']?.originalDueDate).toBe('2026-09-15')
     })
