@@ -95,7 +95,12 @@ export function generateInstallments(
       const offset = num - 1
       let calculatedAmount = installmentAmountCents
 
-      if (p2pMetadata?.surcharges && p2pMetadata.baseInstallmentAmountCents) {
+      if (
+        p2pMetadata?.installmentScheduleMode === 'VARIABLE' &&
+        p2pMetadata.customInstallmentAmountsCents?.[offset] !== undefined
+      ) {
+        calculatedAmount = p2pMetadata.customInstallmentAmountsCents[offset]
+      } else if (p2pMetadata?.surcharges && p2pMetadata.baseInstallmentAmountCents) {
         calculatedAmount = computeP2PInstallmentCharge(
           p2pMetadata.baseInstallmentAmountCents,
           totalInstallments,

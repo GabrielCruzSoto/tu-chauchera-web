@@ -209,4 +209,56 @@ describe('installmentGenerator', () => {
     expect(installments[59]?.installmentNumber).toBe(60)
     expect(installments[59]?.dueDate).toBe('2030-12-10')
   })
+
+  it('generates variable P2P installment amounts and preserves PAID installments on regeneration', () => {
+    const variableLoan: Obligation = {
+      id: 'obl-var-p2p',
+      type: 'P2P_DEBT',
+      categoryId: 'cat-terceros',
+      subcategory: 'Jonathan',
+      detail: 'Préstamo con interés',
+      totalAmountCents: toMoney(800000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(250000),
+      startDate: '2026-06-10',
+      dueDay: 10,
+      status: 'PENDING',
+      createdAt: '',
+      updatedAt: '',
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyName: 'Jonathan',
+        productDescription: 'Préstamo con interés',
+        baseInstallmentAmountCents: toMoney(250000),
+        principalAmountCents: toMoney(500000),
+        interestAmountCents: toMoney(300000),
+        installmentScheduleMode: 'VARIABLE',
+        customInstallmentAmountsCents: [toMoney(250000), toMoney(250000), toMoney(300000)],
+        totalMonthlyChargeCents: toMoney(250000),
+      },
+    }
+
+    const generated = generateInstallments(variableLoan)
+    expect(generated.map(i => i.amountCents)).toEqual([250000, 250000, 300000])
+    expect(generated.map(i => i.dueDate)).toEqual(['2026-06-10', '2026-07-10', '2026-08-10'])
+
+    // Paid first installment is preserved on regeneration even if custom schedule changes
+    const paidFirst: Installment = {
+      ...generated[0]!,
+      status: 'PAID',
+      paidDate: '2026-06-09',
+      period: '2026-06',
+    }
+    const updatedLoan: Obligation = {
+      ...variableLoan,
+      p2pMetadata: {
+        ...variableLoan.p2pMetadata!,
+        customInstallmentAmountsCents: [toMoney(200000), toMoney(250000), toMoney(350000)],
+      },
+    }
+    const regenerated = generateInstallments(updatedLoan, [paidFirst])
+    expect(regenerated.map(i => i.amountCents)).toEqual([250000, 250000, 350000])
+    expect(regenerated[0]?.status).toBe('PAID')
+  })
 })

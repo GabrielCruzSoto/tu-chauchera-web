@@ -28,7 +28,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ installment, obligat
   const [paidAmount, setPaidAmount] = useState<number>(installment.amountCents)
   const [notes, setNotes] = useState(installment.notes ?? '')
 
-  const scheduledAmount = obligation.installmentAmountCents || installment.amountCents
+  const customScheduledAmount =
+    obligation.p2pMetadata?.installmentScheduleMode === 'VARIABLE'
+      ? obligation.p2pMetadata.customInstallmentAmountsCents?.[installment.installmentNumber - 1]
+      : undefined
+  const scheduledAmount =
+    customScheduledAmount ?? (obligation.installmentAmountCents || installment.amountCents)
   const difference = paidAmount - scheduledAmount
 
   const handleSubmit = (e: React.FormEvent) => {

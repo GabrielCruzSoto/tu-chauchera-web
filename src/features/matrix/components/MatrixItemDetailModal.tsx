@@ -5,6 +5,7 @@ import { useObligationsStore } from '@/features/obligations/store/obligationsSli
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
 import { getMatrixStatusConfig, type MatrixCellStatus } from '../utils/matrixStatusStyles'
 import { isP2PPayable } from '@/features/obligations/utils/p2pRoles'
+import { getVariableInstallmentRange } from '@/features/obligations/utils/variableSchedule'
 
 export interface MatrixItemDetailPayload {
   id: string
@@ -303,32 +304,47 @@ export const MatrixItemDetailModal: React.FC<MatrixItemDetailModalProps> = ({
             </div>
 
             {/* Monthly / Base Installment */}
-            <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Monto Cuota Base
-              </span>
-              <span className="font-mono text-base sm:text-lg font-bold text-white mt-1">
-                {resolvedObligation
-                  ? formatCLP(resolvedObligation.installmentAmountCents)
-                  : resolvedPurchase
-                    ? formatCLP(
-                        toMoney(
-                          Math.round(
-                            resolvedPurchase.totalAmountCents /
-                              (resolvedPurchase.totalInstallments || 1),
-                          ),
-                        ),
-                      )
-                    : formatCLP(
-                        toMoney(Math.round(item.totalInRange / (item.periods.length || 1))),
-                      )}
-              </span>
-              <span className="text-[10px] text-slate-500 mt-0.5">
-                {resolvedObligation?.dueDay
-                  ? `Vence día ${resolvedObligation.dueDay} de cada mes`
-                  : 'Por período activo'}
-              </span>
-            </div>
+            {(() => {
+              const variableRange =
+                resolvedObligation?.p2pMetadata?.installmentScheduleMode === 'VARIABLE'
+                  ? getVariableInstallmentRange(
+                      resolvedObligation.p2pMetadata.customInstallmentAmountsCents,
+                    )
+                  : null
+              const isVariableNonUniform = variableRange !== null && !variableRange.isUniform
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Monto Cuota Base
+                  </span>
+                  <span className="font-mono text-base sm:text-lg font-bold text-white mt-1">
+                    {isVariableNonUniform
+                      ? `${formatCLP(toMoney(variableRange.min))} – ${formatCLP(toMoney(variableRange.max))}`
+                      : resolvedObligation
+                        ? formatCLP(resolvedObligation.installmentAmountCents)
+                        : resolvedPurchase
+                          ? formatCLP(
+                              toMoney(
+                                Math.round(
+                                  resolvedPurchase.totalAmountCents /
+                                    (resolvedPurchase.totalInstallments || 1),
+                                ),
+                              ),
+                            )
+                          : formatCLP(
+                              toMoney(Math.round(item.totalInRange / (item.periods.length || 1))),
+                            )}
+                  </span>
+                  <span className="text-[10px] text-slate-500 mt-0.5">
+                    {isVariableNonUniform
+                      ? 'Cuotas variables'
+                      : resolvedObligation?.dueDay
+                        ? `Vence día ${resolvedObligation.dueDay} de cada mes`
+                        : 'Por período activo'}
+                  </span>
+                </div>
+              )
+            })()}
 
             {/* Total Debt / Remaining Balance */}
             <div className="col-span-2 sm:col-span-1 p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
@@ -473,6 +489,30 @@ export const MatrixItemDetailModal: React.FC<MatrixItemDetailModalProps> = ({
                   </span>
                 </div>
               )}
+
+              {resolvedObligation?.p2pMetadata?.principalAmountCents !== undefined &&
+                resolvedObligation.p2pMetadata.principalAmountCents > 0 && (
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                      Capital Prestado:
+                    </span>
+                    <span className="font-mono font-medium text-slate-200">
+                      {formatCLP(resolvedObligation.p2pMetadata.principalAmountCents)}
+                    </span>
+                  </div>
+                )}
+
+              {resolvedObligation?.p2pMetadata?.interestAmountCents !== undefined &&
+                resolvedObligation.p2pMetadata.interestAmountCents > 0 && (
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                      Intereses Acordados:
+                    </span>
+                    <span className="font-mono font-medium text-amber-300">
+                      {formatCLP(resolvedObligation.p2pMetadata.interestAmountCents)}
+                    </span>
+                  </div>
+                )}
 
               {resolvedObligation?.p2pMetadata?.surcharges?.includeMaintenanceFee && (
                 <div className="flex flex-col">

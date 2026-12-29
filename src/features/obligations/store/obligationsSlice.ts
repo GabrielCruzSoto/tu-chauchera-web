@@ -519,7 +519,14 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
       isRecurringIndefinite: existing.isRecurringIndefinite,
       startDate: getLocalISODate(),
       dueDay: existing.dueDay,
-      p2pMetadata: existing.p2pMetadata ? { ...existing.p2pMetadata } : undefined,
+      p2pMetadata: existing.p2pMetadata
+        ? {
+            ...existing.p2pMetadata,
+            customInstallmentAmountsCents: existing.p2pMetadata.customInstallmentAmountsCents
+              ? [...existing.p2pMetadata.customInstallmentAmountsCents]
+              : undefined,
+          }
+        : undefined,
       ...overrides,
     }
 

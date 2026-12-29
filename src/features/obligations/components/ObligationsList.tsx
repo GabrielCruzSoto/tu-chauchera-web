@@ -8,6 +8,7 @@ import { ContactSettingsModal } from './ContactSettingsModal'
 import { CategoryBadge } from './CategoryBadge'
 import { getP2PRoleMeta, isP2PReceivable, isP2PPayable } from '../utils/p2pRoles'
 import { formatContactLabel, normalizeContactName } from '../utils/contactMatching'
+import { getVariableInstallmentRange, sumInstallmentAmounts } from '../utils/variableSchedule'
 
 export const ObligationsList: React.FC = () => {
   const { obligations, installments, contacts, softDeleteObligation } = useObligationsStore()
@@ -117,6 +118,14 @@ export const ObligationsList: React.FC = () => {
         return sum + pendingInst.reduce((acc, inst) => acc + inst.amountCents, 0)
       }
       // Fallback if no installments loaded
+      if (
+        o.p2pMetadata?.installmentScheduleMode === 'VARIABLE' &&
+        o.p2pMetadata.customInstallmentAmountsCents &&
+        o.p2pMetadata.customInstallmentAmountsCents.length > 0
+      ) {
+        const startIdx = Math.max(0, o.currentInstallment - 1)
+        return sum + sumInstallmentAmounts(o.p2pMetadata.customInstallmentAmountsCents.slice(startIdx))
+      }
       const pendingCount = Math.max(0, o.totalInstallments - (o.currentInstallment - 1))
       return sum + pendingCount * o.installmentAmountCents
     }, 0)
@@ -547,18 +556,41 @@ export const ObligationsList: React.FC = () => {
 
                     {/* Column 3: Monthly Amount */}
                     <td className="px-3 sm:px-4 py-3.5 text-right font-mono">
-                      <div className="font-bold text-sm text-white">
-                        {formatCLP(obl.installmentAmountCents)}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {isExpense
-                          ? obl.isRecurringIndefinite
-                            ? 'estimado/mes'
-                            : obl.totalInstallments === 1
-                              ? 'monto único'
-                              : `${obl.totalInstallments} meses`
-                          : 'por cuota'}
-                      </div>
+                      {(() => {
+                        const variableRange =
+                          obl.p2pMetadata?.installmentScheduleMode === 'VARIABLE'
+                            ? getVariableInstallmentRange(
+                                obl.p2pMetadata.customInstallmentAmountsCents,
+                              )
+                            : null
+                        if (variableRange && !variableRange.isUniform) {
+                          return (
+                            <>
+                              <div className="font-bold text-xs sm:text-sm text-white whitespace-nowrap">
+                                {formatCLP(toMoney(variableRange.min))} –{' '}
+                                {formatCLP(toMoney(variableRange.max))}
+                              </div>
+                              <div className="text-[10px] text-amber-300/90">cuotas variables</div>
+                            </>
+                          )
+                        }
+                        return (
+                          <>
+                            <div className="font-bold text-sm text-white">
+                              {formatCLP(obl.installmentAmountCents)}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              {isExpense
+                                ? obl.isRecurringIndefinite
+                                  ? 'estimado/mes'
+                                  : obl.totalInstallments === 1
+                                    ? 'monto único'
+                                    : `${obl.totalInstallments} meses`
+                                : 'por cuota'}
+                            </div>
+                          </>
+                        )
+                      })()}
                     </td>
 
                     {/* Column 4: Progress / Due Day */}
@@ -634,6 +666,15 @@ export const ObligationsList: React.FC = () => {
                               ? 'Pago puntual'
                               : 'Monto total'}
                           </div>
+                          {obl.p2pMetadata?.principalAmountCents !== undefined &&
+                            obl.p2pMetadata.principalAmountCents > 0 &&
+                            obl.p2pMetadata.interestAmountCents !== undefined &&
+                            obl.p2pMetadata.interestAmountCents > 0 && (
+                              <div className="text-[10px] text-amber-300/80 whitespace-nowrap">
+                                Cap. {formatCLP(obl.p2pMetadata.principalAmountCents)} + Int.{' '}
+                                {formatCLP(obl.p2pMetadata.interestAmountCents)}
+                              </div>
+                            )}
                         </div>
                       )}
                     </td>
@@ -782,16 +823,38 @@ export const ObligationsList: React.FC = () => {
                         : 'Monto por cuota:'}
                     </span>
                     <span className="font-semibold text-white">
-                      {formatCLP(obl.installmentAmountCents)}
+                      {(() => {
+                        const variableRange =
+                          obl.p2pMetadata?.installmentScheduleMode === 'VARIABLE'
+                            ? getVariableInstallmentRange(
+                                obl.p2pMetadata.customInstallmentAmountsCents,
+                              )
+                            : null
+                        if (variableRange && !variableRange.isUniform) {
+                          return `${formatCLP(toMoney(variableRange.min))} – ${formatCLP(toMoney(variableRange.max))} (variables)`
+                        }
+                        return formatCLP(obl.installmentAmountCents)
+                      })()}
                     </span>
                   </div>
 
                   {(!isExpense || !obl.isRecurringIndefinite) && (
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>Total compromiso:</span>
-                      <span className="font-medium text-slate-300">
-                        {formatCLP(obl.totalAmountCents)}
-                      </span>
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>Total compromiso:</span>
+                        <span className="font-medium text-slate-300">
+                          {formatCLP(obl.totalAmountCents)}
+                        </span>
+                      </div>
+                      {obl.p2pMetadata?.principalAmountCents !== undefined &&
+                        obl.p2pMetadata.principalAmountCents > 0 &&
+                        obl.p2pMetadata.interestAmountCents !== undefined &&
+                        obl.p2pMetadata.interestAmountCents > 0 && (
+                          <div className="text-right text-[10px] text-amber-300/80 font-mono">
+                            Cap. {formatCLP(obl.p2pMetadata.principalAmountCents)} + Int.{' '}
+                            {formatCLP(obl.p2pMetadata.interestAmountCents)}
+                          </div>
+                        )}
                     </div>
                   )}
 

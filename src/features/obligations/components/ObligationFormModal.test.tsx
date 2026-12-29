@@ -532,4 +532,141 @@ describe('ObligationFormModal Integration', () => {
       'Tío Jorge',
     )
   })
+
+  it('creates a DIRECT_LOAN_TAKEN with principal + interest and variable installments (500k + 300k = 800k in 250k, 250k, 300k)', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Jonathan' })
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Me prestaron dinero/i }))
+
+    fireEvent.change(screen.getByLabelText('¿A quién le debes?'), {
+      target: { value: contact.id },
+    })
+    fireEvent.change(screen.getByLabelText(/Motivo \/ Concepto del préstamo/i), {
+      target: { value: 'Préstamo personal con interés' },
+    })
+    fireEvent.change(screen.getByLabelText(/Capital \/ Monto Prestado/i), {
+      target: { value: '500000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Intereses Acordados/i), {
+      target: { value: '300000' },
+    })
+
+    // Auto-calculated total = 800.000
+    expect(screen.getByLabelText(/Monto Total del Préstamo/i)).toHaveValue(800000)
+
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), {
+      target: { value: '3' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Cuotas Variables/i }))
+
+    fireEvent.change(screen.getByLabelText('Cuota #1'), { target: { value: '250000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #2'), { target: { value: '250000' } })
+
+    // Rebalance last installment to match 800.000
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar última cuota' }))
+    expect(screen.getByLabelText('Cuota #3')).toHaveValue(300000)
+    expect(screen.getByText('✓ Cuotas cuadradas')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+
+    const state = useObligationsStore.getState()
+    const addedObl = Object.values(state.obligations)[0]
+    expect(addedObl).toBeDefined()
+    expect(addedObl?.totalAmountCents).toBe(800000)
+    expect(addedObl?.p2pMetadata?.principalAmountCents).toBe(500000)
+    expect(addedObl?.p2pMetadata?.interestAmountCents).toBe(300000)
+    expect(addedObl?.p2pMetadata?.installmentScheduleMode).toBe('VARIABLE')
+    expect(addedObl?.p2pMetadata?.customInstallmentAmountsCents).toEqual([250000, 250000, 300000])
+
+    const generatedInstallments = Object.values(state.installments)
+      .filter(i => i.obligationId === addedObl?.id)
+      .sort((a, b) => a.installmentNumber - b.installmentNumber)
+    expect(generatedInstallments.map(i => i.amountCents)).toEqual([250000, 250000, 300000])
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('blocks submission when variable installments sum does not match loan total', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Jonathan' })
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Me prestaron dinero/i }))
+
+    fireEvent.change(screen.getByLabelText('¿A quién le debes?'), {
+      target: { value: contact.id },
+    })
+    fireEvent.change(screen.getByLabelText(/Motivo \/ Concepto del préstamo/i), {
+      target: { value: 'Préstamo descuadrado' },
+    })
+    fireEvent.change(screen.getByLabelText(/Capital \/ Monto Prestado/i), {
+      target: { value: '500000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Intereses Acordados/i), {
+      target: { value: '300000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), {
+      target: { value: '3' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Cuotas Variables/i }))
+    fireEvent.change(screen.getByLabelText('Cuota #1'), { target: { value: '200000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #2'), { target: { value: '200000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #3'), { target: { value: '200000' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/menor al total del préstamo/i)
+    expect(Object.keys(useObligationsStore.getState().obligations)).toHaveLength(0)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('edits an existing variable-schedule P2P loan restoring custom amounts and updating pending installments', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Jonathan' })
+    const obl = useObligationsStore.getState().addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-bancos',
+      subcategory: 'Jonathan',
+      detail: 'Préstamo variable',
+      totalAmountCents: toMoney(800000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(250000),
+      startDate: '2026-06-10',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyContactId: contact.id,
+        thirdPartyName: 'Jonathan',
+        productDescription: 'Préstamo variable',
+        baseInstallmentAmountCents: toMoney(250000),
+        principalAmountCents: toMoney(500000),
+        interestAmountCents: toMoney(300000),
+        installmentScheduleMode: 'VARIABLE',
+        customInstallmentAmountsCents: [toMoney(250000), toMoney(250000), toMoney(300000)],
+        totalMonthlyChargeCents: toMoney(250000),
+      },
+    })
+
+    const onClose = vi.fn()
+    render(<ObligationFormModal obligationToEdit={obl} onClose={onClose} />)
+
+    expect(screen.getByLabelText('Cuota #1')).toHaveValue(250000)
+    expect(screen.getByLabelText('Cuota #2')).toHaveValue(250000)
+    expect(screen.getByLabelText('Cuota #3')).toHaveValue(300000)
+
+    fireEvent.change(screen.getByLabelText('Cuota #1'), { target: { value: '200000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #2'), { target: { value: '300000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+
+    const updatedInsts = Object.values(useObligationsStore.getState().installments)
+      .filter(i => i.obligationId === obl.id)
+      .sort((a, b) => a.installmentNumber - b.installmentNumber)
+    expect(updatedInsts.map(i => i.amountCents)).toEqual([200000, 300000, 300000])
+    expect(onClose).toHaveBeenCalled()
+  })
 })

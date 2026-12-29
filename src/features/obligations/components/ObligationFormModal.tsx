@@ -5,6 +5,7 @@ import type {
   Obligation,
   ObligationType,
   P2PRole,
+  P2PInstallmentScheduleMode,
   MaintenanceSplitMode,
   CommissionMode,
   CardFeeSurcharge,
@@ -13,6 +14,13 @@ import { computeDueDate } from '../utils/installmentGenerator'
 import { computeP2PInstallmentCharge } from '../utils/surchargeCalculator'
 import { isP2PReceivable, isP2PPayable, isP2PCardRole } from '../utils/p2pRoles'
 import { findExactDuplicateContact, formatContactLabel } from '../utils/contactMatching'
+import {
+  buildEqualInstallmentSchedule,
+  resizeInstallmentSchedule,
+  rebalanceLastInstallment,
+  sumInstallmentAmounts,
+  validateVariableSchedule,
+} from '../utils/variableSchedule'
 import { getLocalISODate } from '@/shared/utils/date'
 import { CategorySettingsModal } from './CategorySettingsModal'
 import { ContactSettingsModal } from './ContactSettingsModal'
@@ -180,6 +188,32 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     if (sourceObl?.installmentAmountCents) return sourceObl.installmentAmountCents
     return 0
   })
+  const [principalAmount, setPrincipalAmount] = useState<number>(() => {
+    if (p2pMeta?.principalAmountCents !== undefined) return p2pMeta.principalAmountCents
+    if (p2pMeta && !isP2PCardRole(p2pMeta.role) && sourceObl?.totalAmountCents) {
+      return sourceObl.totalAmountCents
+    }
+    return 0
+  })
+  const [interestAmount, setInterestAmount] = useState<number>(
+    () => p2pMeta?.interestAmountCents ?? 0,
+  )
+  const [scheduleMode, setScheduleMode] = useState<P2PInstallmentScheduleMode>(
+    () => p2pMeta?.installmentScheduleMode ?? 'FIXED',
+  )
+  const [customInstallmentAmounts, setCustomInstallmentAmounts] = useState<number[]>(() => {
+    if (
+      p2pMeta?.customInstallmentAmountsCents &&
+      p2pMeta.customInstallmentAmountsCents.length > 0
+    ) {
+      return [...p2pMeta.customInstallmentAmountsCents]
+    }
+    return buildEqualInstallmentSchedule(
+      sourceObl?.totalAmountCents ?? 0,
+      sourceObl?.totalInstallments ?? 12,
+    )
+  })
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
 
   // Surcharges
   const surcharges = p2pMeta?.surcharges
@@ -238,6 +272,12 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
       setInstallmentAmount(Math.round(totalAmount / cleanTotal))
       setBaseInstallmentAmount(Math.round(totalAmount / cleanTotal))
     }
+    setCustomInstallmentAmounts(prev =>
+      scheduleMode === 'VARIABLE'
+        ? resizeInstallmentSchedule(prev, cleanTotal, totalAmount)
+        : buildEqualInstallmentSchedule(totalAmount, cleanTotal),
+    )
+    setScheduleError(null)
   }
 
   // Auto-calculate for EXPENSE mode
@@ -263,18 +303,105 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
   }
 
   // Auto-calculate for P2P mode
-  const handleP2PTotalAmountChange = (val: number) => {
-    setTotalAmount(val)
-    if (totalInstallments > 0) {
-      setBaseInstallmentAmount(Math.round(val / totalInstallments))
+  const handleSelectP2PRole = (nextRole: P2PRole) => {
+    setP2pRole(nextRole)
+    if (isP2PCardRole(nextRole)) {
+      setScheduleMode('FIXED')
+      setScheduleError(null)
     }
+  }
+
+  const handlePrincipalAmountChange = (val: number) => {
+    const cleanVal = Number.isFinite(val) && val > 0 ? Math.round(val) : 0
+    setPrincipalAmount(cleanVal)
+    const nextTotal = cleanVal + interestAmount
+    setTotalAmount(nextTotal)
+    if (totalInstallments > 0) {
+      setBaseInstallmentAmount(Math.round(nextTotal / totalInstallments))
+    }
+    setScheduleError(null)
+  }
+
+  const handleInterestAmountChange = (val: number) => {
+    const cleanInterest = Number.isFinite(val) && val > 0 ? Math.round(val) : 0
+    const basePrincipal = principalAmount > 0 ? principalAmount : totalAmount
+    setPrincipalAmount(basePrincipal)
+    setInterestAmount(cleanInterest)
+    const nextTotal = basePrincipal + cleanInterest
+    setTotalAmount(nextTotal)
+    if (totalInstallments > 0) {
+      setBaseInstallmentAmount(Math.round(nextTotal / totalInstallments))
+    }
+    setScheduleError(null)
+  }
+
+  const handleP2PTotalAmountChange = (val: number) => {
+    const cleanTotal = Number.isFinite(val) && val > 0 ? Math.round(val) : 0
+    setTotalAmount(cleanTotal)
+    setPrincipalAmount(Math.max(0, cleanTotal - interestAmount))
+    if (totalInstallments > 0) {
+      setBaseInstallmentAmount(Math.round(cleanTotal / totalInstallments))
+    }
+    setScheduleError(null)
   }
 
   const handleP2PBaseInstallmentChange = (val: number) => {
     setBaseInstallmentAmount(val)
     if (totalInstallments > 0) {
-      setTotalAmount(val * totalInstallments)
+      const nextTotal = val * totalInstallments
+      setTotalAmount(nextTotal)
+      setPrincipalAmount(Math.max(0, nextTotal - interestAmount))
     }
+  }
+
+  const handleSelectScheduleMode = (nextMode: P2PInstallmentScheduleMode) => {
+    setScheduleMode(nextMode)
+    setScheduleError(null)
+    if (nextMode === 'VARIABLE') {
+      if (
+        customInstallmentAmounts.length !== totalInstallments ||
+        sumInstallmentAmounts(customInstallmentAmounts) === 0
+      ) {
+        setCustomInstallmentAmounts(buildEqualInstallmentSchedule(totalAmount, totalInstallments))
+      }
+    }
+  }
+
+  const handleCustomInstallmentChange = (index: number, val: number) => {
+    const cleanVal = Number.isFinite(val) && val > 0 ? Math.round(val) : 0
+    setCustomInstallmentAmounts(prev => {
+      const next =
+        prev.length === totalInstallments
+          ? [...prev]
+          : resizeInstallmentSchedule(prev, totalInstallments, totalAmount)
+      next[index] = cleanVal
+      return next
+    })
+    setScheduleError(null)
+  }
+
+  const handleSplitEqually = () => {
+    setCustomInstallmentAmounts(buildEqualInstallmentSchedule(totalAmount, totalInstallments))
+    setScheduleError(null)
+  }
+
+  const handleRebalanceLast = () => {
+    setCustomInstallmentAmounts(prev => rebalanceLastInstallment(prev, totalAmount))
+    setScheduleError(null)
+  }
+
+  const handleUseSumAsTotal = () => {
+    const sum = sumInstallmentAmounts(customInstallmentAmounts)
+    setTotalAmount(sum)
+    if (principalAmount > 0) {
+      setInterestAmount(Math.max(0, sum - principalAmount))
+    } else {
+      setPrincipalAmount(sum)
+    }
+    if (totalInstallments > 0) {
+      setBaseInstallmentAmount(Math.round(sum / totalInstallments))
+    }
+    setScheduleError(null)
   }
 
   const handleCategorySelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -323,6 +450,20 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
     totalInstallments,
     currentSurcharges,
   )
+
+  const isVariableDirectLoan = activeType === 'P2P_DEBT' && !isP2PCard && scheduleMode === 'VARIABLE'
+  const variableValidation = validateVariableSchedule(
+    customInstallmentAmounts,
+    totalInstallments,
+    totalAmount,
+  )
+  const prefixBeforeLastSum = sumInstallmentAmounts(customInstallmentAmounts.slice(0, -1))
+  const canRebalanceLast =
+    totalInstallments >= 2 &&
+    variableValidation.differenceCents !== 0 &&
+    prefixBeforeLastSum < totalAmount
+  const variablePaidTotal = sumInstallmentAmounts(customInstallmentAmounts.slice(0, paidCount))
+  const variablePendingTotal = sumInstallmentAmounts(customInstallmentAmounts.slice(paidCount))
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -413,17 +554,44 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
       }
 
       const finalDetail = productDescription.trim() || detail.trim()
+      const useVariableSchedule = !isP2PCard && scheduleMode === 'VARIABLE'
+
+      if (useVariableSchedule) {
+        const validation = validateVariableSchedule(
+          customInstallmentAmounts,
+          totalInstallments,
+          totalAmount,
+        )
+        if (!validation.isValid) {
+          setScheduleError(validation.errorMessage)
+          return
+        }
+      }
+
+      const normalizedCustom = useVariableSchedule
+        ? customInstallmentAmounts.map(a => toMoney(Math.round(a)))
+        : undefined
       const totalCharge = p2pBreakdown.totalMonthlyChargeCents
+      const representativeInstallmentCents = normalizedCustom
+        ? (normalizedCustom[
+            Math.min(Math.max(0, currentInstallment - 1), normalizedCustom.length - 1)
+          ] ??
+          normalizedCustom[0] ??
+          toMoney(0))
+        : totalCharge
+      const finalTotalAmountCents = normalizedCustom
+        ? toMoney(sumInstallmentAmounts(normalizedCustom))
+        : toMoney(totalCharge * totalInstallments)
 
       const payload = {
         type: 'P2P_DEBT' as ObligationType,
         categoryId,
         subcategory: finalThirdParty,
         detail: finalDetail,
-        totalAmountCents: toMoney(totalCharge * totalInstallments),
+        totalAmountCents: finalTotalAmountCents,
         totalInstallments,
         currentInstallment,
-        installmentAmountCents: totalCharge,
+        installmentAmountCents: representativeInstallmentCents,
         isRecurringIndefinite: false,
         startDate: cleanStartDate,
         dueDay: cleanDueDay,
@@ -433,9 +601,17 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
           thirdPartyName: finalThirdParty,
           cardIssuer: cardIssuer.trim() || undefined,
           productDescription: finalDetail,
-          baseInstallmentAmountCents: toMoney(baseInstallmentAmount),
+          baseInstallmentAmountCents: useVariableSchedule
+            ? representativeInstallmentCents
+            : toMoney(baseInstallmentAmount),
+          principalAmountCents:
+            !isP2PCard && principalAmount > 0 ? toMoney(principalAmount) : undefined,
+          interestAmountCents:
+            !isP2PCard && interestAmount > 0 ? toMoney(interestAmount) : undefined,
+          installmentScheduleMode: !isP2PCard ? scheduleMode : undefined,
+          customInstallmentAmountsCents: normalizedCustom,
           surcharges: currentSurcharges,
-          totalMonthlyChargeCents: totalCharge,
+          totalMonthlyChargeCents: representativeInstallmentCents,
           linkedPaymentDueDay: cleanDueDay,
         },
       }
@@ -1180,7 +1356,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <button
                             type="button"
                             aria-pressed={p2pRole === 'LENT_MY_CARD'}
-                            onClick={() => setP2pRole('LENT_MY_CARD')}
+                            onClick={() => handleSelectP2PRole('LENT_MY_CARD')}
                             className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                               p2pRole === 'LENT_MY_CARD'
                                 ? 'bg-amber-500/20 text-amber-200 border-amber-500/60 shadow-sm ring-1 ring-amber-500/30'
@@ -1202,7 +1378,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <button
                             type="button"
                             aria-pressed={p2pRole === 'DIRECT_LOAN_GIVEN'}
-                            onClick={() => setP2pRole('DIRECT_LOAN_GIVEN')}
+                            onClick={() => handleSelectP2PRole('DIRECT_LOAN_GIVEN')}
                             className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                               p2pRole === 'DIRECT_LOAN_GIVEN'
                                 ? 'bg-amber-500/20 text-amber-200 border-amber-500/60 shadow-sm ring-1 ring-amber-500/30'
@@ -1230,7 +1406,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <button
                             type="button"
                             aria-pressed={p2pRole === 'USED_THEIR_CARD'}
-                            onClick={() => setP2pRole('USED_THEIR_CARD')}
+                            onClick={() => handleSelectP2PRole('USED_THEIR_CARD')}
                             className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
                               p2pRole === 'USED_THEIR_CARD'
                                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/60 shadow-sm ring-1 ring-rose-500/30'
@@ -1252,7 +1428,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <button
                             type="button"
                             aria-pressed={p2pRole === 'DIRECT_LOAN_TAKEN'}
-                            onClick={() => setP2pRole('DIRECT_LOAN_TAKEN')}
+                            onClick={() => handleSelectP2PRole('DIRECT_LOAN_TAKEN')}
                             className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer text-left flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
                               p2pRole === 'DIRECT_LOAN_TAKEN'
                                 ? 'bg-rose-500/20 text-rose-200 border-rose-500/60 shadow-sm ring-1 ring-rose-500/30'
@@ -1393,6 +1569,51 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                     />
                   </div>
 
+                  {/* Capital & Interest Breakdown for Direct Loans */}
+                  {!isP2PCard && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                      <div>
+                        <div className="flex items-center h-6 mb-1.5">
+                          <label
+                            htmlFor="obl-p2p-principal"
+                            className="block text-xs font-medium text-slate-300"
+                          >
+                            Capital / Monto Prestado (CLP)
+                          </label>
+                        </div>
+                        <input
+                          id="obl-p2p-principal"
+                          type="number"
+                          min={0}
+                          value={principalAmount || ''}
+                          onChange={e => handlePrincipalAmountChange(Number(e.target.value))}
+                          placeholder="Ej. 500000"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center h-6 mb-1.5">
+                          <label
+                            htmlFor="obl-p2p-interest"
+                            className="block text-xs font-medium text-slate-300"
+                          >
+                            Intereses Acordados (CLP)
+                          </label>
+                        </div>
+                        <input
+                          id="obl-p2p-interest"
+                          type="number"
+                          min={0}
+                          value={interestAmount || ''}
+                          onChange={e => handleInterestAmountChange(Number(e.target.value))}
+                          placeholder="Ej. 300000 (opcional)"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Two-Way Monto Total & Cuota Mensual Base */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     <div>
@@ -1418,27 +1639,94 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                       />
                     </div>
 
-                    <div>
-                      <div className="flex items-center h-6 mb-1.5">
-                        <label
-                          htmlFor="obl-p2p-base-installment"
-                          className="block text-xs font-medium text-slate-300"
+                    {isVariableDirectLoan ? (
+                      <div>
+                        <div className="flex items-center h-6 mb-1.5">
+                          <span className="block text-xs font-medium text-slate-300">
+                            Suma cuotas configuradas
+                          </span>
+                        </div>
+                        <div
+                          className={`h-11 px-3.5 rounded-xl border flex items-center justify-between text-xs font-mono ${
+                            variableValidation.isValid
+                              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                              : variableValidation.differenceCents > 0
+                                ? 'bg-amber-500/10 border-amber-500/40 text-amber-300'
+                                : 'bg-rose-500/10 border-rose-500/40 text-rose-300'
+                          }`}
                         >
-                          {isP2PCard ? 'Cuota Base Producto (CLP)' : 'Monto por Cuota (CLP)'}
-                        </label>
+                          <span className="font-bold text-sm">
+                            {formatCLP(toMoney(variableValidation.sumCents))}
+                          </span>
+                          <span className="text-[11px] font-sans font-semibold">
+                            {variableValidation.isValid
+                              ? '✓ Cuadradas'
+                              : variableValidation.differenceCents > 0
+                                ? `Faltan ${formatCLP(toMoney(variableValidation.differenceCents))}`
+                                : `Excede ${formatCLP(toMoney(Math.abs(variableValidation.differenceCents)))}`}
+                          </span>
+                        </div>
                       </div>
-                      <input
-                        id="obl-p2p-base-installment"
-                        type="number"
-                        min={0}
-                        value={baseInstallmentAmount || ''}
-                        onChange={e => handleP2PBaseInstallmentChange(Number(e.target.value))}
-                        required
-                        placeholder={isP2PCard ? 'Ej. 209998' : 'Ej. 45000'}
-                        className={inputClass}
-                      />
-                    </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-center h-6 mb-1.5">
+                          <label
+                            htmlFor="obl-p2p-base-installment"
+                            className="block text-xs font-medium text-slate-300"
+                          >
+                            {isP2PCard ? 'Cuota Base Producto (CLP)' : 'Monto por Cuota (CLP)'}
+                          </label>
+                        </div>
+                        <input
+                          id="obl-p2p-base-installment"
+                          type="number"
+                          min={0}
+                          value={baseInstallmentAmount || ''}
+                          onChange={e => handleP2PBaseInstallmentChange(Number(e.target.value))}
+                          required
+                          placeholder={isP2PCard ? 'Ej. 209998' : 'Ej. 45000'}
+                          className={inputClass}
+                        />
+                      </div>
+                    )}
                   </div>
+
+                  {/* Modalidad de Cuotas for Direct Loans */}
+                  {!isP2PCard && (
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-slate-300">
+                        Modalidad de Cuotas
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={scheduleMode === 'FIXED'}
+                          onClick={() => handleSelectScheduleMode('FIXED')}
+                          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                            scheduleMode === 'FIXED'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm'
+                              : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:bg-slate-900'
+                          }`}
+                        >
+                          <span aria-hidden="true">📊</span> Cuotas Fijas
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={scheduleMode === 'VARIABLE'}
+                          onClick={() => handleSelectScheduleMode('VARIABLE')}
+                          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                            scheduleMode === 'VARIABLE'
+                              ? isP2PPayableRole
+                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 shadow-sm'
+                                : 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                              : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:bg-slate-900'
+                          }`}
+                        >
+                          <span aria-hidden="true">🎚️</span> Cuotas Variables
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Cuotas: Total, Pagadas/Cobradas y Próxima Cuota */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
@@ -1549,6 +1837,139 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                       />
                     </div>
                   </div>
+
+                  {/* Variable Schedule Editor for Direct Loans */}
+                  {isVariableDirectLoan && (
+                    <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                            Detalle de Cuotas Variables ({totalInstallments})
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Ingresa el monto exacto de cada cuota; la suma debe cuadrar con el total
+                            del préstamo.
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleSplitEqually}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium border border-slate-700 cursor-pointer transition"
+                          >
+                            Repartir en partes iguales
+                          </button>
+                          {canRebalanceLast && (
+                            <button
+                              type="button"
+                              onClick={handleRebalanceLast}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-semibold border border-amber-500/40 cursor-pointer transition"
+                            >
+                              Ajustar última cuota
+                            </button>
+                          )}
+                          {variableValidation.differenceCents !== 0 &&
+                            variableValidation.sumCents > 0 && (
+                              <button
+                                type="button"
+                                onClick={handleUseSumAsTotal}
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-[11px] font-semibold border border-sky-500/40 cursor-pointer transition"
+                              >
+                                Usar suma como total
+                              </button>
+                            )}
+                        </div>
+                      </div>
+
+                      {/* Reconciliation Banner */}
+                      <div
+                        className={`p-3 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                          variableValidation.isValid
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                            : variableValidation.differenceCents > 0
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                              : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                        }`}
+                      >
+                        <div className="space-y-0.5">
+                          <div>
+                            Total objetivo:{' '}
+                            <strong className="font-mono text-white">
+                              {formatCLP(toMoney(totalAmount))}
+                            </strong>
+                            {interestAmount > 0 && principalAmount > 0 && (
+                              <span className="text-[11px] text-slate-300 ml-1.5">
+                                (Cap. {formatCLP(toMoney(principalAmount))} + Int.{' '}
+                                {formatCLP(toMoney(interestAmount))})
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            Suma cuotas:{' '}
+                            <strong className="font-mono text-white">
+                              {formatCLP(toMoney(variableValidation.sumCents))}
+                            </strong>
+                          </div>
+                        </div>
+                        <span className="font-semibold text-xs px-2.5 py-1 rounded-full bg-slate-950/60 border border-current/20">
+                          {variableValidation.isValid
+                            ? '✓ Cuotas cuadradas'
+                            : variableValidation.differenceCents > 0
+                              ? `Faltan ${formatCLP(toMoney(variableValidation.differenceCents))}`
+                              : variableValidation.differenceCents < 0
+                                ? `Excede por ${formatCLP(toMoney(Math.abs(variableValidation.differenceCents)))}`
+                                : 'Revisa montos de cuotas'}
+                        </span>
+                      </div>
+
+                      {scheduleError && (
+                        <div
+                          role="alert"
+                          className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-medium"
+                        >
+                          {scheduleError}
+                        </div>
+                      )}
+
+                      <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                        {Array.from({ length: totalInstallments }, (_, idx) => {
+                          const num = idx + 1
+                          const amount = customInstallmentAmounts[idx] ?? 0
+                          return (
+                            <div
+                              key={num}
+                              className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80"
+                            >
+                              <div className="min-w-0">
+                                <label
+                                  htmlFor={`obl-p2p-custom-inst-${num}`}
+                                  className="block text-xs font-semibold text-slate-200"
+                                >
+                                  Cuota #{num}
+                                </label>
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  Vence: {computeDueDate(startDate, idx, dueDay)}
+                                </span>
+                              </div>
+                              <div className="w-40 sm:w-48 shrink-0">
+                                <input
+                                  id={`obl-p2p-custom-inst-${num}`}
+                                  type="number"
+                                  min={1}
+                                  value={amount > 0 ? amount : ''}
+                                  onChange={e =>
+                                    handleCustomInstallmentChange(idx, Number(e.target.value))
+                                  }
+                                  placeholder="Monto CLP"
+                                  className="w-full h-10 px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm font-mono text-right focus:outline-none focus:border-emerald-500"
+                                />
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Surcharges Section for LENT_MY_CARD */}
                   {p2pRole === 'LENT_MY_CARD' && (
@@ -1727,7 +2148,13 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                       <div>
                         {isP2PReceivableRole ? 'Monto ya cobrado:' : 'Monto ya pagado:'}{' '}
                         <span className="text-slate-200 font-medium">
-                          {formatCLP(toMoney(paidCount * p2pBreakdown.totalMonthlyChargeCents))}
+                          {formatCLP(
+                            toMoney(
+                              isVariableDirectLoan
+                                ? variablePaidTotal
+                                : paidCount * p2pBreakdown.totalMonthlyChargeCents,
+                            ),
+                          )}
                         </span>
                       </div>
                       <div>
@@ -1737,10 +2164,29 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                         <span
                           className={`font-bold ${isP2PPayableRole ? 'text-rose-300' : 'text-amber-300'}`}
                         >
-                          {formatCLP(toMoney(pendingCount * p2pBreakdown.totalMonthlyChargeCents))}
+                          {formatCLP(
+                            toMoney(
+                              isVariableDirectLoan
+                                ? variablePendingTotal
+                                : pendingCount * p2pBreakdown.totalMonthlyChargeCents,
+                            ),
+                          )}
                         </span>
                       </div>
                     </div>
+                    {!isP2PCard && interestAmount > 0 && (
+                      <div className="text-[11px] text-slate-300">
+                        Capital: <span className="font-mono">{formatCLP(toMoney(principalAmount))}</span>{' '}
+                        + Intereses:{' '}
+                        <span className="font-mono text-amber-300">
+                          {formatCLP(toMoney(interestAmount))}
+                        </span>{' '}
+                        = Total:{' '}
+                        <span className="font-mono font-semibold text-white">
+                          {formatCLP(toMoney(totalAmount))}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="pt-1.5 border-t border-slate-800/60 text-[11px] text-slate-400 flex flex-col sm:flex-row justify-between gap-1">
                       <div>
