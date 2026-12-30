@@ -58,8 +58,8 @@ export const PaymentWindowsView: React.FC<PaymentWindowsViewProps> = ({ currentP
         </div>
 
         {/* KPI 2: Carga Financiera (Deudas / Ingreso) */}
-        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center justify-between mb-1">
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Carga Financiera
             </span>
@@ -72,9 +72,40 @@ export const PaymentWindowsView: React.FC<PaymentWindowsViewProps> = ({ currentP
           <div className="text-2xl font-bold text-foreground">
             {metrics.financialBurdenPercentage}%
           </div>
-          <div className="text-xs text-muted-foreground mt-1">
+          <div className="text-xs text-muted-foreground">
             Cuotas de deuda: {formatCLP(metrics.totalDebtInstallmentsCents)}
           </div>
+          <div className="text-[11px] pt-1 border-t border-border/60 flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">DTI Estructural (Fijo Real):</span>
+            <span
+              className={`font-semibold ${
+                metrics.structuralBurdenLevel === 'CRITICAL'
+                  ? 'text-rose-400'
+                  : metrics.structuralBurdenLevel === 'CAUTION'
+                    ? 'text-amber-400'
+                    : 'text-emerald-400'
+              }`}
+            >
+              {metrics.structuralBurdenPercentage !== null
+                ? `${metrics.structuralBurdenPercentage}%`
+                : 'Sin ingreso fijo real'}
+            </span>
+          </div>
+          {metrics.isStructuralAlert && (
+            <div
+              role="alert"
+              className="text-[11px] px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/30 font-medium"
+            >
+              ⚠️ Alerta estructural: tu deuda supera el umbral prudencial sobre tus ingresos fijos
+              reales ({formatCLP(metrics.structuralMonthlyIncomeCents)}).
+            </div>
+          )}
+          {metrics.totalThirdPartyReceivablesCents > 0 && (
+            <div className="text-[11px] px-2 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/25">
+              Por cobrar terceros (fuera de DTI):{' '}
+              {formatCLP(metrics.totalThirdPartyReceivablesCents)}
+            </div>
+          )}
         </div>
 
         {/* KPI 3: Disponible Libre */}

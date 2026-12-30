@@ -1,5 +1,12 @@
-import type { ISODate, Period, ThirdPartyReceivableStatus } from '../../../shared/types/domain'
+import type {
+  CreditCardAccount,
+  CreditCardPurchase,
+  ISODate,
+  Period,
+  ThirdPartyReceivableStatus,
+} from '../../../shared/types/domain'
 import type { Money } from '../../../shared/types/money'
+import { buildEqualInstallmentSchedule } from '@/features/obligations/utils/variableSchedule'
 
 /**
  * Calculates the billing/payment period (YYYY-MM) for a purchase based on the closing day and due day.
@@ -16,9 +23,9 @@ export function calculateBillingPeriod(
   dueDay?: number,
 ): Period {
   const [yearStr = '1970', monthStr = '01', dayStr = '01'] = purchaseDate.split('-')
-  let year = parseInt(yearStr, 10)
-  let month = parseInt(monthStr, 10)
-  const day = parseInt(dayStr, 10)
+  let year = Number.parseInt(yearStr, 10)
+  let month = Number.parseInt(monthStr, 10)
+  const day = Number.parseInt(dayStr, 10)
 
   // Determine how many months ahead this purchase is due
   // If dueDay < closingDay (standard across Latin America / Chile where closing is ~19-20 and due date is ~5th next month),
@@ -51,8 +58,8 @@ export function calculateInstallmentPeriods(
   totalInstallments: number,
 ): Period[] {
   const [yearStr = '1970', monthStr = '01'] = firstPeriod.split('-')
-  let year = parseInt(yearStr, 10)
-  let month = parseInt(monthStr, 10)
+  let year = Number.parseInt(yearStr, 10)
+  let month = Number.parseInt(monthStr, 10)
 
   const periods: Period[] = []
   for (let i = 0; i < totalInstallments; i++) {
@@ -90,8 +97,8 @@ export function calculateRepaymentStatus(
  */
 export function offsetPeriod(period: Period, deltaMonths: number): Period {
   const [yearStr = '1970', monthStr = '01'] = period.split('-')
-  let year = parseInt(yearStr, 10)
-  let month = parseInt(monthStr, 10) + deltaMonths
+  let year = Number.parseInt(yearStr, 10)
+  let month = Number.parseInt(monthStr, 10) + deltaMonths
 
   while (month < 1) {
     month += 12
@@ -104,4 +111,43 @@ export function offsetPeriod(period: Period, deltaMonths: number): Period {
 
   const paddedMonth = month.toString().padStart(2, '0')
   return `${year}-${paddedMonth}`
+}
+
+export interface CreditCardInstallmentEntry {
+  period: Period
+  installmentNumber: number
+  amountCents: number
+}
+
+/**
+ * Splits a credit card purchase into exact integer installments across billing periods.
+ * Guarantees sum(entries.amountCents) === purchase.totalAmountCents, placing any remainder
+ * on the final installment.
+ */
+export function buildCreditCardInstallmentSchedule(
+  purchase: Pick<CreditCardPurchase, 'firstInstallmentPeriod' | 'totalInstallments' | 'totalAmountCents'>,
+): CreditCardInstallmentEntry[] {
+  const count = Math.max(1, Math.floor(purchase.totalInstallments || 1))
+  const periods = calculateInstallmentPeriods(purchase.firstInstallmentPeriod, count)
+  const amounts = buildEqualInstallmentSchedule(purchase.totalAmountCents, count)
+  return periods.map((period, idx) => ({
+    period,
+    installmentNumber: idx + 1,
+    amountCents: amounts[idx] ?? 0,
+  }))
+}
+
+/**
+ * Computes the effective monthly maintenance fee for a credit card statement period,
+ * returning 0 when unconfigured or when spending meets/exceeds the waiver threshold.
+ */
+export function resolveEffectiveMaintenanceFeeCents(
+  account: Pick<CreditCardAccount, 'monthlyMaintenanceFeeCents' | 'maintenanceFeeWaiverThresholdCents'>,
+  periodPurchasesTotalCents: number,
+): number {
+  const fee = account.monthlyMaintenanceFeeCents ?? 0
+  if (fee <= 0) return 0
+  const threshold = account.maintenanceFeeWaiverThresholdCents ?? 0
+  if (threshold > 0 && periodPurchasesTotalCents >= threshold) return 0
+  return fee
 }

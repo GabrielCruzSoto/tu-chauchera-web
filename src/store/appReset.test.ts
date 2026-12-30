@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { resetAllAppData, purgeDomainStores } from './appReset'
 import { useAuthStore } from './authSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
 import { useSettingsStore } from '@/features/settings/store/settingsSlice'
@@ -54,6 +55,13 @@ describe('appReset & logout memory purge', () => {
     // Populate preferences
     useSettingsStore.getState().updatePreferences({ theme: 'light' })
 
+    // Populate accounts
+    useAccountsStore.getState().addAccount({
+      name: 'Cuenta Corriente',
+      type: 'BANK_CHECKING',
+      initialBalanceCents: toMoney(500000),
+    })
+
     // Populate auth
     useAuthStore.setState({
       isAuthenticated: true,
@@ -82,6 +90,8 @@ describe('appReset & logout memory purge', () => {
 
     expect(useIncomeStore.getState().incomes).toEqual({})
     expect(useIncomeStore.getState().isLoaded).toBe(false)
+    expect(useAccountsStore.getState().accounts).toEqual({})
+    expect(useAccountsStore.getState().isLoaded).toBe(false)
   })
 
   it('resets all app data and logs out when resetAllAppData is invoked', () => {

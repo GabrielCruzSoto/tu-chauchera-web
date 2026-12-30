@@ -66,4 +66,18 @@ describe('computeP2PInstallmentCharge', () => {
     expect(inst2.commissionSurchargeCents).toBe(0)
     expect(inst2.totalMonthlyChargeCents).toBe(45000)
   })
+
+  it('distributes indivisible one-time commission across installments with exact sum (FIN-04)', () => {
+    const surcharges: CardFeeSurcharge = {
+      includeMaintenanceFee: false,
+      includeOneTimeCommission: true,
+      totalCommissionCents: toMoney(10000),
+      commissionCollectionMode: 'SPREAD_ACROSS_INSTALLMENTS',
+    }
+    const c1 = computeP2PInstallmentCharge(toMoney(0), 3, surcharges, 1).commissionSurchargeCents
+    const c2 = computeP2PInstallmentCharge(toMoney(0), 3, surcharges, 2).commissionSurchargeCents
+    const c3 = computeP2PInstallmentCharge(toMoney(0), 3, surcharges, 3).commissionSurchargeCents
+    expect([c1, c2, c3]).toEqual([3333, 3333, 3334])
+    expect(c1 + c2 + c3).toBe(10000)
+  })
 })

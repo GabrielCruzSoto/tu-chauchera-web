@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useObligationsStore } from './obligationsSlice'
 import { usePaymentsStore } from './paymentsSlice'
+import { useSyncStore } from '@/features/sync/store/syncSlice'
 import { toMoney } from '@/shared/types/money'
 
 describe('paymentsSlice', () => {
@@ -363,5 +364,193 @@ describe('paymentsSlice', () => {
     }))
     paymentsStore.moveToPreviousMonth(inst.id)
     expect(useObligationsStore.getState().installments[inst.id]!.dueDate).toBe('2025-02-28')
+  })
+
+  it('queues sync for obligations on markPaid, updatePayment, revertToPending, postpone, move, and markRenegotiated', () => {
+    const queueSpy = vi.spyOn(useSyncStore.getState(), 'queueSyncDomain')
+    const oblStore = useObligationsStore.getState()
+    const obl = oblStore.addObligation({
+      categoryId: 'cat-1',
+      subcategory: 'Crédito Sync',
+      detail: 'Test sync',
+      totalAmountCents: toMoney(300000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(100000),
+      startDate: '2026-05-10',
+      dueDay: 10,
+    })
+
+    const inst = Object.values(useObligationsStore.getState().installments).find(
+      i => i.obligationId === obl.id && i.installmentNumber === 1,
+    )!
+    const paymentsStore = usePaymentsStore.getState()
+
+    queueSpy.mockClear()
+    paymentsStore.markPaid(inst.id, '2026-05-10', 'Pagado')
+    expect(queueSpy).toHaveBeenCalledTimes(1)
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.updatePayment(inst.id, '2026-05-11', 'Actualizado', toMoney(102000))
+    expect(queueSpy).toHaveBeenCalledTimes(1)
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.revertToPending(inst.id)
+    expect(queueSpy).toHaveBeenCalledTimes(1)
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.postponeToNextMonth(inst.id)
+    expect(queueSpy).toHaveBeenCalledTimes(1)
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.moveToPreviousMonth(inst.id)
+    expect(queueSpy).toHaveBeenCalledTimes(1)
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.markRenegotiated(obl.id, 2, {
+      categoryId: 'cat-1',
+      subcategory: 'Renegociado',
+      detail: 'Nuevo plan',
+      totalAmountCents: toMoney(200000),
+      totalInstallments: 4,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(50000),
+      startDate: '2026-06-10',
+      dueDay: 10,
+    })
+    expect(queueSpy).toHaveBeenCalledWith('obligations')
+
+    queueSpy.mockClear()
+    paymentsStore.markPaid('nonexistent-id', '2026-05-10')
+    paymentsStore.revertToPending('nonexistent-id')
+    expect(queueSpy).not.toHaveBeenCalled()
+
+    queueSpy.mockRestore()
+  })
+
+  it('restores exact variable custom installment amount on revertToPending', () => {
+    const oblStore = useObligationsStore.getState()
+    const obl = oblStore.addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-1',
+      subcategory: 'Préstamo Variable',
+      detail: 'Cuotas desiguales',
+      totalAmountCents: toMoney(800000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(250000),
+      startDate: '2026-05-10',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyName: 'Ana',
+        productDescription: 'Laptop',
+        baseInstallmentAmountCents: toMoney(250000),
+        installmentScheduleMode: 'VARIABLE',
+        customInstallmentAmountsCents: [toMoney(250000), toMoney(250000), toMoney(300000)],
+        totalMonthlyChargeCents: toMoney(250000),
+      },
+    })
+
+    const inst3 = Object.values(useObligationsStore.getState().installments).find(
+      i => i.obligationId === obl.id && i.installmentNumber === 3,
+    )!
+    expect(inst3.amountCents).toBe(toMoney(300000))
+
+    const paymentsStore = usePaymentsStore.getState()
+    paymentsStore.markPaid(inst3.id, '2026-07-10', 'Pago con ajuste', toMoney(310000))
+    expect(useObligationsStore.getState().installments[inst3.id]?.amountCents).toBe(toMoney(310000))
+
+    paymentsStore.revertToPending(inst3.id)
+    expect(useObligationsStore.getState().installments[inst3.id]?.amountCents).toBe(toMoney(300000))
+  })
+
+  it('restores exact P2P surcharge amount on revertToPending for FIRST_INSTALLMENT_ONLY and SPREAD_ACROSS_INSTALLMENTS', () => {
+    const oblStore = useObligationsStore.getState()
+    const oblFirstOnly = oblStore.addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-1',
+      subcategory: 'P2P Recargo Cuota 1',
+      detail: 'Test',
+      totalAmountCents: toMoney(90000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(30000),
+      startDate: '2026-05-10',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyName: 'Luis',
+        productDescription: 'TV',
+        baseInstallmentAmountCents: toMoney(30000),
+        totalMonthlyChargeCents: toMoney(33500),
+        surcharges: {
+          includeMaintenanceFee: true,
+          maintenanceFeeAmountCents: toMoney(3500),
+          maintenanceSplitMode: 'FULL',
+          includeOneTimeCommission: true,
+          totalCommissionCents: toMoney(6000),
+          commissionCollectionMode: 'FIRST_INSTALLMENT_ONLY',
+        },
+      },
+    })
+
+    const insts = Object.values(useObligationsStore.getState().installments).filter(
+      i => i.obligationId === oblFirstOnly.id,
+    )
+    const inst1 = insts.find(i => i.installmentNumber === 1)!
+    const inst2 = insts.find(i => i.installmentNumber === 2)!
+    const paymentsStore = usePaymentsStore.getState()
+
+    // Cuota 1 = 30000 + 3500 + 6000 = 39500
+    paymentsStore.markPaid(inst1.id, '2026-05-10', 'Pago', toMoney(41000))
+    paymentsStore.revertToPending(inst1.id)
+    expect(useObligationsStore.getState().installments[inst1.id]?.amountCents).toBe(toMoney(39500))
+
+    // Cuota 2 = 30000 + 3500 + 0 = 33500
+    paymentsStore.markPaid(inst2.id, '2026-06-10', 'Pago', toMoney(34000))
+    paymentsStore.revertToPending(inst2.id)
+    expect(useObligationsStore.getState().installments[inst2.id]?.amountCents).toBe(toMoney(33500))
+
+    // Spread across installments: 10000 / 3 -> 3333, 3333, 3334 (will match FIN-04 exact schedule)
+    const oblSpread = oblStore.addObligation({
+      type: 'P2P_DEBT',
+      categoryId: 'cat-1',
+      subcategory: 'P2P Spread',
+      detail: 'Test spread',
+      totalAmountCents: toMoney(90000),
+      totalInstallments: 3,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(30000),
+      startDate: '2026-05-10',
+      dueDay: 10,
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyName: 'Sofia',
+        productDescription: 'Audio',
+        baseInstallmentAmountCents: toMoney(30000),
+        totalMonthlyChargeCents: toMoney(33333),
+        surcharges: {
+          includeMaintenanceFee: false,
+          includeOneTimeCommission: true,
+          totalCommissionCents: toMoney(10000),
+          commissionCollectionMode: 'SPREAD_ACROSS_INSTALLMENTS',
+        },
+      },
+    })
+    const spreadInst3 = Object.values(useObligationsStore.getState().installments).find(
+      i => i.obligationId === oblSpread.id && i.installmentNumber === 3,
+    )!
+    const originalInst3Amount = spreadInst3.amountCents
+    paymentsStore.markPaid(spreadInst3.id, '2026-07-10', 'Pago', toMoney(50000))
+    paymentsStore.revertToPending(spreadInst3.id)
+    expect(useObligationsStore.getState().installments[spreadInst3.id]?.amountCents).toBe(
+      originalInst3Amount,
+    )
   })
 })

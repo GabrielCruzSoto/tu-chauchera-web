@@ -1,10 +1,40 @@
 import { addMonths, getDaysInMonth, setDate, format } from 'date-fns'
-import type { Obligation, Installment, DueRule } from '@/shared/types/domain'
+import type { Obligation, Installment, DueRule, Money } from '@/shared/types/domain'
 import { computeP2PInstallmentCharge } from './surchargeCalculator'
 import { resolveDueDate } from '@/features/payments/domain/resolveDueDate'
 
 /** Standard projection horizon (5 years / 60 months) for indefinite recurring expenses */
 export const INDEFINITE_INSTALLMENTS_HORIZON = 60
+
+/**
+ * Resolves the scheduled amount for a specific 1-based installment number,
+ * respecting P2P variable installment schedules and fee/commission surcharges.
+ */
+export function resolveScheduledInstallmentAmount(
+  obligation: Obligation,
+  installmentNumber: number,
+): Money {
+  const offset = Math.max(0, installmentNumber - 1)
+  const { p2pMetadata, totalInstallments, installmentAmountCents } = obligation
+
+  if (
+    p2pMetadata?.installmentScheduleMode === 'VARIABLE' &&
+    p2pMetadata.customInstallmentAmountsCents?.[offset] !== undefined
+  ) {
+    return p2pMetadata.customInstallmentAmountsCents[offset]
+  }
+
+  if (p2pMetadata?.surcharges && p2pMetadata.baseInstallmentAmountCents) {
+    return computeP2PInstallmentCharge(
+      p2pMetadata.baseInstallmentAmountCents,
+      totalInstallments,
+      p2pMetadata.surcharges,
+      installmentNumber,
+    ).totalMonthlyChargeCents
+  }
+
+  return installmentAmountCents
+}
 
 /** Clamp dueDay to the actual last day of a given month (handles Feb 30 -> Feb 28/29) */
 export function clampDueDay(year: number, month: number, dueDay: number): number {
@@ -35,12 +65,12 @@ export function computeDueDate(
   try {
     const isoString = startDate.includes('T') ? startDate : `${startDate.trim()}T00:00:00`
     const base = new Date(isoString)
-    if (isNaN(base.getTime())) return '—'
+    if (Number.isNaN(base.getTime())) return '—'
 
     const target = addMonths(base, cleanOffset)
     const year = target.getFullYear()
     const month = target.getMonth() + 1
-    if (isNaN(year) || isNaN(month)) return '—'
+    if (Number.isNaN(year) || Number.isNaN(month)) return '—'
 
     const paddedMonth = month.toString().padStart(2, '0')
     const period = `${year}-${paddedMonth}`
@@ -64,16 +94,8 @@ export function generateInstallments(
   obligation: Obligation,
   existingInstallments: Installment[] = [],
 ): Installment[] {
-  const {
-    id,
-    currentInstallment,
-    totalInstallments,
-    installmentAmountCents,
-    startDate,
-    dueDay,
-    p2pMetadata,
-    isRecurringIndefinite,
-  } = obligation
+  const { id, currentInstallment, totalInstallments, startDate, dueDay, isRecurringIndefinite } =
+    obligation
 
   const effectiveTotalInstallments = isRecurringIndefinite
     ? Math.max(totalInstallments, INDEFINITE_INSTALLMENTS_HORIZON)
@@ -93,21 +115,7 @@ export function generateInstallments(
       installments.push(existing)
     } else {
       const offset = num - 1
-      let calculatedAmount = installmentAmountCents
-
-      if (
-        p2pMetadata?.installmentScheduleMode === 'VARIABLE' &&
-        p2pMetadata.customInstallmentAmountsCents?.[offset] !== undefined
-      ) {
-        calculatedAmount = p2pMetadata.customInstallmentAmountsCents[offset]
-      } else if (p2pMetadata?.surcharges && p2pMetadata.baseInstallmentAmountCents) {
-        calculatedAmount = computeP2PInstallmentCharge(
-          p2pMetadata.baseInstallmentAmountCents,
-          totalInstallments,
-          p2pMetadata.surcharges,
-          num,
-        ).totalMonthlyChargeCents
-      }
+      const calculatedAmount = resolveScheduledInstallmentAmount(obligation, num)
 
       const dueDate = computeDueDate(startDate, offset, dueDay, obligation.dueRule)
       const isHistoricalPaid = num < currentInstallment

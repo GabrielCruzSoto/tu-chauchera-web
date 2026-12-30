@@ -11,6 +11,7 @@ import {
   settingsStoreSchema,
   preferencesStoreSchema,
   creditCardsStoreSchema,
+  accountsStoreSchema,
 } from './schemas'
 
 /**
@@ -49,7 +50,7 @@ export function unwrapDomainEnvelope(
   // Check if it's already a standard envelope
   if ('schemaVersion' in obj && 'payload' in obj && 'domain' in obj) {
     const v = obj.schemaVersion
-    const versionNum = typeof v === 'number' ? v : parseInt(String(v), 10)
+    const versionNum = typeof v === 'number' ? v : Number.parseInt(String(v), 10)
     return {
       schemaVersion: Number.isNaN(versionNum) ? DEFAULT_LEGACY_VERSION : versionNum,
       payload: obj.payload,
@@ -60,7 +61,7 @@ export function unwrapDomainEnvelope(
   let legacyVersion = DEFAULT_LEGACY_VERSION
   if ('schemaVersion' in obj) {
     const v = obj.schemaVersion
-    const versionNum = typeof v === 'number' ? v : parseInt(String(v), 10)
+    const versionNum = typeof v === 'number' ? v : Number.parseInt(String(v), 10)
     if (!Number.isNaN(versionNum)) {
       legacyVersion = versionNum
     }
@@ -89,6 +90,8 @@ export function validateDomainPayload<T>(domain: DataDomain, payload: unknown): 
       return preferencesStoreSchema.parse(payload) as T
     case 'credit_cards':
       return creditCardsStoreSchema.parse(payload) as T
+    case 'accounts':
+      return accountsStoreSchema.parse(payload) as T
     default:
       return payload as T
   }

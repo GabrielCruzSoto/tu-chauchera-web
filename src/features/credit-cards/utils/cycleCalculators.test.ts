@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
+  buildCreditCardInstallmentSchedule,
   calculateBillingPeriod,
   calculateInstallmentPeriods,
   calculateRepaymentStatus,
   offsetPeriod,
+  resolveEffectiveMaintenanceFeeCents,
 } from './cycleCalculators'
 import { toMoney } from '../../../shared/types/money'
 
@@ -85,6 +87,61 @@ describe('cycleCalculators', () => {
     it('handles multi-month and multi-year offsets', () => {
       expect(offsetPeriod('2026-06', -12)).toBe('2025-06')
       expect(offsetPeriod('2026-06', 24)).toBe('2028-06')
+    })
+  })
+
+  describe('buildCreditCardInstallmentSchedule (FIN-04)', () => {
+    it('places rounding remainder on the last installment so total matches exactly', () => {
+      const schedule = buildCreditCardInstallmentSchedule({
+        firstInstallmentPeriod: '2026-06',
+        totalInstallments: 3,
+        totalAmountCents: toMoney(10000),
+      })
+      expect(schedule).toEqual([
+        { period: '2026-06', installmentNumber: 1, amountCents: 3333 },
+        { period: '2026-07', installmentNumber: 2, amountCents: 3333 },
+        { period: '2026-08', installmentNumber: 3, amountCents: 3334 },
+      ])
+      expect(schedule.reduce((s, e) => s + e.amountCents, 0)).toBe(10000)
+    })
+
+    it('normalizes zero installments to 1', () => {
+      const schedule = buildCreditCardInstallmentSchedule({
+        firstInstallmentPeriod: '2026-06',
+        totalInstallments: 0,
+        totalAmountCents: toMoney(5000),
+      })
+      expect(schedule).toEqual([{ period: '2026-06', installmentNumber: 1, amountCents: 5000 }])
+    })
+  })
+
+  describe('resolveEffectiveMaintenanceFeeCents (FIN-04)', () => {
+    it('returns fee when below waiver threshold and 0 when unconfigured or threshold met', () => {
+      expect(resolveEffectiveMaintenanceFeeCents({}, 0)).toBe(0)
+      expect(
+        resolveEffectiveMaintenanceFeeCents(
+          { monthlyMaintenanceFeeCents: toMoney(3500) },
+          1000000,
+        ),
+      ).toBe(3500)
+      expect(
+        resolveEffectiveMaintenanceFeeCents(
+          {
+            monthlyMaintenanceFeeCents: toMoney(3500),
+            maintenanceFeeWaiverThresholdCents: toMoney(500000),
+          },
+          499999,
+        ),
+      ).toBe(3500)
+      expect(
+        resolveEffectiveMaintenanceFeeCents(
+          {
+            monthlyMaintenanceFeeCents: toMoney(3500),
+            maintenanceFeeWaiverThresholdCents: toMoney(500000),
+          },
+          500000,
+        ),
+      ).toBe(0)
     })
   })
 })

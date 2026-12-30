@@ -4,6 +4,9 @@
 import { create } from 'zustand'
 import { useObligationsStore } from './obligationsSlice'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
+import { resolvePeriodForDate } from '@/shared/utils/budgetPeriod'
+import { resolveScheduledInstallmentAmount } from '../utils/installmentGenerator'
 import type { UUID, ISODate, CreateObligationDTO, Installment, Money } from '@/shared/types/domain'
 
 export interface PaymentsState {
@@ -32,7 +35,12 @@ export interface PaymentsState {
 
 export const usePaymentsStore = create<PaymentsState>(() => ({
   markPaid: (installmentId: UUID, paidDate: ISODate, notes?: string, paidAmountCents?: Money) => {
-    const period = paidDate.slice(0, 7) // Extract YYYY-MM
+    if (!useObligationsStore.getState().installments[installmentId]) return
+
+    const period = resolvePeriodForDate(
+      paidDate,
+      useSettingsStore.getState().preferences.budgetPeriod,
+    )
     useObligationsStore.setState(state => {
       const existing = state.installments[installmentId]
       if (!existing) return state
@@ -53,6 +61,8 @@ export const usePaymentsStore = create<PaymentsState>(() => ({
         },
       }
     })
+
+    useSyncStore.getState().queueSyncDomain('obligations')
   },
 
   updatePayment: (
@@ -65,12 +75,16 @@ export const usePaymentsStore = create<PaymentsState>(() => ({
   },
 
   revertToPending: (installmentId: UUID) => {
+    if (!useObligationsStore.getState().installments[installmentId]) return
+
     useObligationsStore.setState(state => {
       const existing = state.installments[installmentId]
       if (!existing) return state
 
       const obl = state.obligations[existing.obligationId]
-      const originalAmount = obl ? obl.installmentAmountCents : existing.amountCents
+      const originalAmount = obl
+        ? resolveScheduledInstallmentAmount(obl, existing.installmentNumber)
+        : existing.amountCents
 
       const updated: Installment = {
         ...existing,
@@ -87,6 +101,8 @@ export const usePaymentsStore = create<PaymentsState>(() => ({
         },
       }
     })
+
+    useSyncStore.getState().queueSyncDomain('obligations')
   },
 
   postponeToNextMonth: (installmentId: UUID) => {
@@ -153,7 +169,12 @@ export const usePaymentsStore = create<PaymentsState>(() => ({
 
       let cleanNotes = existing.notes
       if (cleanNotes) {
-        cleanNotes = cleanNotes.replace(/\s*\|\s*Pasada al mes siguiente por no pago en plazo/g, '')
+        const rolloverSuffix = 'Pasada al mes siguiente por no pago en plazo'
+        cleanNotes = cleanNotes
+          .split('|')
+          .map(part => part.trim())
+          .filter(part => part.length > 0 && part !== rolloverSuffix)
+          .join(' | ')
         cleanNotes = cleanNotes.replace(
           /^Pasada al mes siguiente por no pago en plazo \(vencía el \d{4}-\d{2}-\d{2}\)\s*/g,
           '',
@@ -233,5 +254,7 @@ export const usePaymentsStore = create<PaymentsState>(() => ({
         installments: newInstallments,
       }
     })
+
+    useSyncStore.getState().queueSyncDomain('obligations')
   },
 }))

@@ -1,12 +1,17 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import type { ObligationsStore, CategoriesStore } from '@/shared/types/domain'
+import type { ObligationsStore, CategoriesStore, CreditCardsStore } from '@/shared/types/domain'
 import {
   migrateDomainPayload,
   unwrapDomainEnvelope,
   wrapDomainEnvelope,
   validateDomainPayload,
 } from '../migrate'
-import { DOMAIN_MIGRATIONS, registerMigration, CURRENT_SCHEMA_VERSIONS } from '../registry'
+import {
+  DOMAIN_MIGRATIONS,
+  registerMigration,
+  CURRENT_SCHEMA_VERSIONS,
+  migrateCreditCardsV1ToV2,
+} from '../registry'
 
 describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
   beforeEach(() => {
@@ -14,14 +19,16 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
     DOMAIN_MIGRATIONS.categories = []
     DOMAIN_MIGRATIONS.incomes = []
     DOMAIN_MIGRATIONS.settings = []
-    DOMAIN_MIGRATIONS.credit_cards = []
+    DOMAIN_MIGRATIONS.credit_cards = [{ fromVersion: 1, toVersion: 2, migrate: migrateCreditCardsV1ToV2 }]
     DOMAIN_MIGRATIONS.preferences = []
+    DOMAIN_MIGRATIONS.accounts = []
     CURRENT_SCHEMA_VERSIONS.obligations = 1
     CURRENT_SCHEMA_VERSIONS.categories = 1
     CURRENT_SCHEMA_VERSIONS.incomes = 1
     CURRENT_SCHEMA_VERSIONS.settings = 1
-    CURRENT_SCHEMA_VERSIONS.credit_cards = 1
+    CURRENT_SCHEMA_VERSIONS.credit_cards = 2
     CURRENT_SCHEMA_VERSIONS.preferences = 1
+    CURRENT_SCHEMA_VERSIONS.accounts = 1
   })
 
   describe('Envelope Wrapping & Unwrapping', () => {
@@ -345,6 +352,250 @@ describe('Envelope & Migration Engine with Runtime Zod Validation', () => {
       expect(() => {
         migrateDomainPayload('categories', futureEnvelope)
       }).toThrow(/newer than the app's supported version/)
+    })
+
+    it('throws when a migration step is missing between versions', () => {
+      CURRENT_SCHEMA_VERSIONS.categories = 3
+      const v1Envelope = wrapDomainEnvelope('categories', { categories: {} }, 1)
+
+      expect(() => migrateDomainPayload('categories', v1Envelope)).toThrow(
+        /missing migration step at version 1/,
+      )
+    })
+  })
+
+  describe('Additional unwrap, validate, and schema auto-heal branches', () => {
+    it('throws on null or primitive raw content', () => {
+      expect(() => unwrapDomainEnvelope('categories', null)).toThrow(/expected object/)
+      expect(() => unwrapDomainEnvelope('categories', 'invalid')).toThrow(/expected object/)
+    })
+
+    it('handles non-numeric envelope schemaVersion and legacy schemaVersion', () => {
+      const badEnv = unwrapDomainEnvelope('categories', {
+        schemaVersion: 'abc',
+        domain: 'categories',
+        payload: { categories: {} },
+      })
+      expect(badEnv.schemaVersion).toBe(1)
+
+      const strEnv = unwrapDomainEnvelope('categories', {
+        schemaVersion: '2',
+        domain: 'categories',
+        payload: { categories: {} },
+      })
+      expect(strEnv.schemaVersion).toBe(2)
+
+      const legacyNum = unwrapDomainEnvelope('categories', {
+        schemaVersion: 2,
+        categories: {},
+      })
+      expect(legacyNum.schemaVersion).toBe(2)
+
+      const legacyStr = unwrapDomainEnvelope('categories', {
+        schemaVersion: '3',
+        categories: {},
+      })
+      expect(legacyStr.schemaVersion).toBe(3)
+
+      const legacyBad = unwrapDomainEnvelope('categories', {
+        schemaVersion: 'not-a-num',
+        categories: {},
+      })
+      expect(legacyBad.schemaVersion).toBe(1)
+    })
+
+    it('validates incomes, settings, and falls through unknown domain', () => {
+      expect(() =>
+        validateDomainPayload('incomes', {
+          incomes: {
+            'inc-1': {
+              id: 'inc-1',
+              description: 'Sueldo',
+              amountCents: 100000,
+              type: 'FIXED',
+              period: '2026-01',
+              createdAt: '2026-01-01',
+            },
+          },
+        }),
+      ).not.toThrow()
+
+      expect(() =>
+        validateDomainPayload('settings', {
+          passwordSentinel: 'abc',
+          createdAt: '2026-01-01',
+        }),
+      ).not.toThrow()
+
+      const custom = { any: true }
+      // @ts-expect-error testing default branch
+      expect(validateDomainPayload('custom_unknown', custom)).toBe(custom)
+    })
+
+    it('auto-heals obligations missing type using p2pMetadata, isRecurringIndefinite, and cat-suscrip', () => {
+      const store = {
+        obligations: {
+          'obl-p2p': {
+            id: 'obl-p2p',
+            categoryId: 'cat-other',
+            subcategory: 'Amigo',
+            detail: 'Préstamo',
+            totalAmountCents: 10000,
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: 10000,
+            startDate: '2026-01-01',
+            dueDay: 10,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+            p2pMetadata: {
+              role: 'DIRECT_LOAN_GIVEN',
+              thirdPartyName: 'Amigo',
+              productDescription: 'Préstamo',
+              baseInstallmentAmountCents: 10000,
+              totalMonthlyChargeCents: 10000,
+            },
+          },
+          'obl-rec': {
+            id: 'obl-rec',
+            categoryId: 'cat-other',
+            subcategory: 'Gym',
+            detail: 'Mensual',
+            totalAmountCents: 30000,
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: 30000,
+            isRecurringIndefinite: true,
+            startDate: '2026-01-01',
+            dueDay: 5,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+          'obl-sub': {
+            id: 'obl-sub',
+            categoryId: 'cat-suscrip',
+            subcategory: 'Stream',
+            detail: 'Plan',
+            totalAmountCents: 120000,
+            totalInstallments: 12,
+            currentInstallment: 1,
+            installmentAmountCents: 10000,
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+          'obl-plain': {
+            id: 'obl-plain',
+            categoryId: 'cat-other',
+            subcategory: 'Otro',
+            detail: 'Simple',
+            totalAmountCents: 50000,
+            totalInstallments: 5,
+            currentInstallment: 1,
+            installmentAmountCents: 10000,
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+        installments: {},
+      }
+
+      const validated = validateDomainPayload<ObligationsStore>('obligations', store)
+      expect(validated.obligations['obl-p2p']?.type).toBe('P2P_DEBT')
+      expect(validated.obligations['obl-rec']?.type).toBe('EXPENSE')
+      expect(validated.obligations['obl-sub']?.type).toBe('EXPENSE')
+      expect(validated.obligations['obl-sub']?.isRecurringIndefinite).toBe(true)
+      expect(validated.obligations['obl-plain']?.type).toBeUndefined()
+    })
+
+    it('migrates legacy v1 credit_cards payload to v2 non-destructively defaulting currency to CLP', () => {
+      const legacyV1 = {
+        accounts: {
+          'acc-1': {
+            id: 'acc-1',
+            institution: 'Banco Estado',
+            accountName: 'Visa',
+            creditLimitCents: 1000000,
+            closingDay: 20,
+            dueDay: 5,
+            plastics: [],
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-01',
+          },
+        },
+        purchases: {
+          'p-1': {
+            id: 'p-1',
+            accountId: 'acc-1',
+            plasticId: 'pl-1',
+            description: 'Supermercado',
+            purchaseDate: '2026-01-10',
+            totalAmountCents: 50000,
+            totalInstallments: 1,
+            firstInstallmentPeriod: '2026-02',
+            payerType: 'PROPIO',
+            createdAt: '2026-01-10',
+            updatedAt: '2026-01-10',
+          },
+        },
+      }
+      const result = migrateDomainPayload<CreditCardsStore>('credit_cards', legacyV1)
+      expect(result.wasMigrated).toBe(true)
+      expect(result.fromVersion).toBe(1)
+      expect(result.toVersion).toBe(2)
+      expect(result.data.purchases['p-1']?.currency).toBe('CLP')
+      expect(result.data.purchases['p-1']?.totalAmountCents).toBe(50000)
+
+      // Also handles empty/undefined payload safely
+      expect(migrateCreditCardsV1ToV2(undefined)).toEqual({ accounts: {}, purchases: {} })
+    })
+
+    it('validates accounts store schema with accounts, goals, and transfers', () => {
+      expect(() =>
+        validateDomainPayload('accounts', {
+          accounts: {
+            'a-1': {
+              id: 'a-1',
+              name: 'Cuenta Corriente',
+              type: 'BANK_CHECKING',
+              initialBalanceCents: 500000,
+              reconciledAt: '2026-12-01',
+              createdAt: '2026-12-01',
+              updatedAt: '2026-12-01',
+            },
+          },
+          goals: {
+            'g-1': {
+              id: 'g-1',
+              name: 'Fondo Emergencia',
+              targetAmountCents: 2000000,
+              currentAmountCents: 300000,
+              status: 'ACTIVE',
+              createdAt: '2026-12-01',
+              updatedAt: '2026-12-01',
+            },
+          },
+          transfers: {
+            't-1': {
+              id: 't-1',
+              fromAccountId: 'a-1',
+              amountCents: 200000,
+              transferDate: '2026-12-05',
+              period: '2026-12',
+              type: 'SAVINGS_CONTRIBUTION',
+              description: 'Ahorro mensual',
+              createdAt: '2026-12-05',
+            },
+          },
+        }),
+      ).not.toThrow()
     })
   })
 })

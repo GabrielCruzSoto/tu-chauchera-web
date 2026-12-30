@@ -11,6 +11,7 @@ import type {
   CategoriesStore,
   CreditCardsStore,
   PreferencesStore,
+  AccountsStore,
 } from '@/shared/types/domain'
 import { DriveClient } from '@/shared/services/driveClient'
 import { SyncService } from '@/shared/services/syncService'
@@ -18,6 +19,7 @@ import { useAuthStore } from '@/store/authSlice'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
 import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { decryptData } from '@/shared/utils/crypto'
 import { migrateDomainPayload, wrapDomainEnvelope } from '@/shared/migrations/migrate'
@@ -145,6 +147,15 @@ export const useSyncStore = create<SyncState>((set, get) => ({
             }
             return wrapDomainEnvelope('preferences', payload)
           }
+          if (d === 'accounts') {
+            const state = useAccountsStore.getState()
+            const payload: AccountsStore = {
+              accounts: state.accounts,
+              goals: state.goals,
+              transfers: state.transfers,
+            }
+            return wrapDomainEnvelope('accounts', payload)
+          }
           return null
         },
         setDomainData: () => {},
@@ -248,6 +259,22 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         }
       } else {
         useSettingsStore.getState().resetPreferences()
+      }
+
+      // 6. Patrimony Accounts, Goals & Transfers (optional for backward compatibility)
+      const accBuffer = await driveClient.readDomain('accounts')
+      if (accBuffer) {
+        const rawAccData = await decryptData<unknown>(cryptoKey, accBuffer)
+        const { data: accData, wasMigrated } = migrateDomainPayload<AccountsStore>(
+          'accounts',
+          rawAccData,
+        )
+        useAccountsStore.getState().setAccountsData(accData)
+        if (wasMigrated) {
+          get().queueSyncDomain('accounts')
+        }
+      } else {
+        useAccountsStore.getState().resetAccounts()
       }
 
       get().setStatus('SYNCED')

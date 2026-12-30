@@ -126,4 +126,56 @@ describe('incomeSlice', () => {
     expect(breakdown.estimated).toBe(400000)
     expect(breakdown.total).toBe(1400000)
   })
+
+  it('persists payRule and computes monthly receivedDate for single, recurring, and updated incomes (FIN-05)', () => {
+    const store = useIncomeStore.getState()
+
+    const single = store.addIncome({
+      description: 'Sueldo Hábil',
+      amountCents: toMoney(1500000),
+      type: 'FIXED',
+      period: '2026-02',
+      payRule: { kind: 'LAST_BUSINESS_DAY' },
+    })
+    expect(single.payRule).toEqual({ kind: 'LAST_BUSINESS_DAY' })
+    // 2026-02-28 is Saturday -> last business day is Friday 2026-02-27
+    expect(single.receivedDate).toBe('2026-02-27')
+
+    const recurring = store.addRecurringIncome(
+      {
+        description: 'Sueldo Día 31',
+        amountCents: toMoney(1200000),
+        type: 'FIXED',
+        period: '2026-01',
+        payRule: { kind: 'FIXED_DAY', day: 31 },
+      },
+      3,
+    )
+    expect(recurring).toHaveLength(3)
+    expect(recurring[0]?.payRule).toEqual({ kind: 'FIXED_DAY', day: 31 })
+    expect(recurring[0]?.receivedDate).toBe('2026-01-31')
+    expect(recurring[1]?.receivedDate).toBe('2026-02-28')
+    expect(recurring[2]?.receivedDate).toBe('2026-03-31')
+
+    // Recurring without payRule but with explicit receivedDate advances months and clamps day
+    const recurringExplicit = store.addRecurringIncome(
+      {
+        description: 'Arriendo recibido',
+        amountCents: toMoney(400000),
+        type: 'FIXED',
+        period: '2026-01',
+        receivedDate: '2026-01-31',
+      },
+      2,
+    )
+    expect(recurringExplicit[0]?.receivedDate).toBe('2026-01-31')
+    expect(recurringExplicit[1]?.receivedDate).toBe('2026-02-28')
+
+    // Updating payRule or period recomputes receivedDate when receivedDate is omitted
+    store.updateIncome(single.id, { payRule: { kind: 'FIXED_DAY', day: 15 } })
+    expect(useIncomeStore.getState().incomes[single.id]?.receivedDate).toBe('2026-02-15')
+
+    store.updateIncome(single.id, { period: '2026-03' })
+    expect(useIncomeStore.getState().incomes[single.id]?.receivedDate).toBe('2026-03-15')
+  })
 })

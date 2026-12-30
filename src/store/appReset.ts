@@ -2,6 +2,7 @@ import { useAuthStore, registerLogoutListener } from './authSlice'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
 import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
 
@@ -11,6 +12,7 @@ import { useSyncStore } from '@/features/sync/store/syncSlice'
 export function purgeDomainStores(): void {
   useSyncStore.getState().resetSync()
   useCreditCardStore.getState().resetCreditCards()
+  useAccountsStore.getState().resetAccounts()
   useObligationsStore.getState().resetObligations()
   useIncomeStore.getState().resetIncomes()
   useSettingsStore.getState().resetPreferences()

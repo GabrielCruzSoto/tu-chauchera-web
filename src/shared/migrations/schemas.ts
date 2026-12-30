@@ -34,12 +34,21 @@ import type {
   PlasticType,
   PurchasePayerType,
   ThirdPartyReceivableStatus,
+  FinancialAccountType,
+  FinancialAccount,
+  GoalStatus,
+  SavingsGoal,
+  PatrimonialTransferType,
+  PatrimonialTransfer,
+  AccountsStore,
 } from '@/shared/types/domain'
 import type {
   UserPreferences,
   CurrencyCode,
   DateFormatPattern,
   AppTheme,
+  PeriodCycleMode,
+  BudgetPeriodConfig,
 } from '@/shared/types/settings'
 
 const moneySchema = z
@@ -254,6 +263,13 @@ export const settingsStoreSchema = z
   })
   .passthrough() satisfies z.ZodType<SettingsStore>
 
+export const budgetPeriodConfigSchema = z
+  .object({
+    mode: z.enum(['CALENDAR_MONTH', 'CUSTOM_DAY'] as const satisfies readonly PeriodCycleMode[]),
+    startDay: z.number().int().min(1).max(31),
+  })
+  .passthrough() satisfies z.ZodType<BudgetPeriodConfig>
+
 export const userPreferencesSchema = z
   .object({
     currency: z.enum(['CLP', 'USD', 'EUR', 'UF'] as const satisfies readonly CurrencyCode[]),
@@ -263,6 +279,7 @@ export const userPreferencesSchema = z
       'MM/DD/YYYY',
     ] as const satisfies readonly DateFormatPattern[]),
     theme: z.enum(['dark', 'light', 'system'] as const satisfies readonly AppTheme[]),
+    budgetPeriod: budgetPeriodConfigSchema.optional(),
     updatedAt: z.string(),
   })
   .passthrough() satisfies z.ZodType<UserPreferences>
@@ -297,6 +314,7 @@ export const creditCardAccountSchema = z
     monthlyMaintenanceFeeCents: moneySchema.optional(),
     monthlyMaintenanceFeeCurrency: z.enum(['CLP', 'UF']).optional(),
     monthlyMaintenanceFeeAmount: z.number().optional(),
+    maintenanceFeeWaiverThresholdCents: moneySchema.optional(),
     closingDay: z.number().int().min(1).max(31),
     dueDay: z.number().int().min(1).max(31),
     plastics: z.array(creditCardPlasticSchema),
@@ -340,6 +358,9 @@ export const creditCardPurchaseSchema = z
     description: z.string().min(1),
     purchaseDate: z.string(),
     totalAmountCents: moneySchema,
+    currency: z.enum(['CLP', 'USD']).optional(),
+    internationalAmountUSD: z.number().nonnegative().optional(),
+    categoryId: z.string().min(1).optional(),
     totalInstallments: z.number().int().min(1),
     firstInstallmentPeriod: z.string(),
     payerType: z.enum(['PROPIO', 'TERCERO'] as const satisfies readonly PurchasePayerType[]),
@@ -356,3 +377,68 @@ export const creditCardsStoreSchema = z
     schemaVersion: z.string().optional(),
   })
   .passthrough() satisfies z.ZodType<CreditCardsStore>
+
+export const financialAccountSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    institution: z.string().optional(),
+    type: z.enum([
+      'BANK_CHECKING',
+      'CASH',
+      'SAVINGS',
+      'INVESTMENT',
+    ] as const satisfies readonly FinancialAccountType[]),
+    initialBalanceCents: moneySchema,
+    reconciledAt: z.string(),
+    currency: z.enum(['CLP', 'USD', 'UF']).optional(),
+    notes: z.string().optional(),
+    isArchived: z.boolean().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .passthrough() satisfies z.ZodType<FinancialAccount>
+
+export const savingsGoalSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    targetAmountCents: moneySchema,
+    currentAmountCents: moneySchema,
+    linkedAccountId: z.string().min(1).optional(),
+    targetDate: z.string().optional(),
+    status: z.enum(['ACTIVE', 'COMPLETED', 'PAUSED'] as const satisfies readonly GoalStatus[]),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .passthrough() satisfies z.ZodType<SavingsGoal>
+
+export const patrimonialTransferSchema = z
+  .object({
+    id: z.string().min(1),
+    fromAccountId: z.string().min(1).optional(),
+    toAccountId: z.string().min(1).optional(),
+    goalId: z.string().min(1).optional(),
+    amountCents: moneySchema,
+    transferDate: z.string(),
+    period: z.string(),
+    type: z.enum([
+      'SAVINGS_CONTRIBUTION',
+      'INVESTMENT_CONTRIBUTION',
+      'WITHDRAWAL',
+      'INTERNAL_TRANSFER',
+      'BALANCE_ADJUSTMENT',
+    ] as const satisfies readonly PatrimonialTransferType[]),
+    description: z.string(),
+    createdAt: z.string(),
+  })
+  .passthrough() satisfies z.ZodType<PatrimonialTransfer>
+
+export const accountsStoreSchema = z
+  .object({
+    accounts: z.record(z.string(), financialAccountSchema),
+    goals: z.record(z.string(), savingsGoalSchema),
+    transfers: z.record(z.string(), patrimonialTransferSchema),
+    schemaVersion: z.string().optional(),
+  })
+  .passthrough() satisfies z.ZodType<AccountsStore>

@@ -1,7 +1,13 @@
 import React, { useState } from 'react'
 import { useIncomeStore, getIncomeBreakdownForPeriod } from '../store/incomeSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { formatCLP, toMoney } from '@/shared/types/money'
-import { getLocalPeriod, addMonthsToPeriod } from '@/shared/utils/date'
+import { addMonthsToPeriod } from '@/shared/utils/date'
+import {
+  formatPeriodRangeLabel,
+  getCurrentBudgetPeriod,
+  isCustomBudgetPeriod,
+} from '@/shared/utils/budgetPeriod'
 import { IncomeModal } from './IncomeModal'
 import type { Income, IncomeStatus } from '@/shared/types/domain'
 
@@ -9,7 +15,11 @@ type FilterMode = 'ALL' | 'REAL' | 'ESTIMATED'
 
 export const IncomeListView: React.FC = () => {
   const { incomes, removeIncome } = useIncomeStore()
-  const [currentPeriod, setCurrentPeriod] = useState(getLocalPeriod())
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
+  const isCustomPeriod = isCustomBudgetPeriod(budgetPeriod)
+  const [currentPeriod, setCurrentPeriod] = useState(() =>
+    getCurrentBudgetPeriod(new Date(), useSettingsStore.getState().preferences.budgetPeriod),
+  )
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [incomeToEdit, setIncomeToEdit] = useState<Income | null>(null)
   const [filterMode, setFilterMode] = useState<FilterMode>('ALL')
@@ -55,9 +65,16 @@ export const IncomeListView: React.FC = () => {
           >
             ←
           </button>
-          <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
-            Ingresos {currentPeriod}
-          </h1>
+          <div className="flex flex-col items-center sm:items-start">
+            <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
+              Ingresos {currentPeriod}
+            </h1>
+            {isCustomPeriod && (
+              <span className="text-[10px] font-medium text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full mt-0.5 whitespace-nowrap">
+                {formatPeriodRangeLabel(currentPeriod, budgetPeriod)}
+              </span>
+            )}
+          </div>
           <button
             onClick={handleNextMonth}
             aria-label="Mes siguiente"
@@ -247,7 +264,23 @@ export const IncomeListView: React.FC = () => {
                         {inc.type === 'FIXED' ? 'FIJO' : 'VARIABLE'}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 font-semibold text-white">{inc.description}</td>
+                    <td className="px-4 py-3.5 font-semibold text-white">
+                      <div>{inc.description}</div>
+                      {(Boolean(inc.receivedDate) || Boolean(inc.payRule)) && (
+                        <div className="text-[11px] font-normal text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                          {inc.receivedDate && (
+                            <span className="font-mono">Cobro: {inc.receivedDate}</span>
+                          )}
+                          {inc.payRule && (
+                            <span className="text-emerald-400/90">
+                              {inc.payRule.kind === 'LAST_BUSINESS_DAY'
+                                ? 'Último día hábil'
+                                : `Día fijo ${inc.payRule.day}`}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5 font-mono text-slate-300">{inc.period}</td>
                     <td
                       className={`px-4 py-3.5 font-bold font-mono text-sm ${
