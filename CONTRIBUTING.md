@@ -165,3 +165,32 @@ gitGraph
 
 * **Nunca commitear `.env` o archivos con credenciales reales.**
 * Mantener siempre actualizado `.env.example` con las variables ficticias/plantilla necesarias para levantar el proyecto.
+
+---
+
+## 8. Gate de Calidad Obligatorio (SonarQube)
+
+Antes de cada `git commit` y `git push` se exige cumplir el Quality Gate **`Strict-Zero-Issues-95`**:
+
+* Quality Gate en estado **`PASSED` (`OK`)**.
+* Cobertura de pruebas unitarias **>= 95%** (global y código nuevo).
+* **0 issues** (`0` bugs, `0` vulnerabilidades, `0` code smells).
+* **0 security hotspots** sin revisar (`TO_REVIEW = 0`).
+
+### Activación del hook `pre-push`
+
+```bash
+git config core.hooksPath .githooks
+```
+
+### Ejecución manual
+
+```bash
+./scripts/sonar-gate.sh
+# o con pnpm:
+pnpm sonar:gate
+# levantando SonarQube automáticamente si está detenido:
+./scripts/sonar-gate.sh --auto-start
+```
+
+> **Compromiso de velocidad:** como la suite de pruebas tarda ~18 s (> 15 s), `pre-commit` no ejecuta SonarQube automáticamente; el bloqueo automático vive en `.githooks/pre-push` y la verificación previa a `git commit` es obligatoria según [AGENTS.md](./AGENTS.md). Prohibido usar `--no-verify`, `NOSONAR` sin justificación aprobada o excluir código productivo de cobertura.
