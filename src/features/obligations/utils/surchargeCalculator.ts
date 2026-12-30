@@ -1,5 +1,6 @@
 import type { CardFeeSurcharge, Money } from '@/shared/types/domain'
 import { toMoney } from '@/shared/types/money'
+import { buildEqualInstallmentSchedule } from './variableSchedule'
 
 export interface ComputedP2PBreakdown {
   baseAmountCents: Money
@@ -36,9 +37,11 @@ export function computeP2PInstallmentCharge(
     if (surcharges.commissionCollectionMode === 'FIRST_INSTALLMENT_ONLY') {
       commissionSurcharge = installmentNumber === 1 ? surcharges.totalCommissionCents : 0
     } else {
-      // Default: SPREAD_ACROSS_INSTALLMENTS
+      // Default: SPREAD_ACROSS_INSTALLMENTS — exact integer split, remainder on last installment
       const count = Math.max(1, totalInstallments)
-      commissionSurcharge = Math.floor(surcharges.totalCommissionCents / count)
+      const schedule = buildEqualInstallmentSchedule(surcharges.totalCommissionCents, count)
+      const idx = Math.min(Math.max(1, Math.floor(installmentNumber)), count) - 1
+      commissionSurcharge = schedule[idx] ?? 0
     }
   }
 

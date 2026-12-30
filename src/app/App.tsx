@@ -38,6 +38,11 @@ const CreditCardsDashboard = lazy(() =>
     default: m.CreditCardsDashboard,
   })),
 )
+const AccountsPatrimonyView = lazy(() =>
+  import('@/features/accounts/components/AccountsPatrimonyView').then(m => ({
+    default: m.AccountsPatrimonyView,
+  })),
+)
 const MatrixIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
     className={className}
@@ -123,6 +128,23 @@ const CardsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) 
   </svg>
 )
 
+const PatrimonyIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    className={className}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 21h18" />
+    <path d="M5 21V7l7-4 7 4v14" />
+    <path d="M9 21v-6h6v6" />
+  </svg>
+)
+
 const navItems = [
   {
     id: 'matrix',
@@ -147,13 +169,20 @@ const navItems = [
     icon: ObligationsIcon,
   },
   { id: 'cards', label: 'Tarjetas', shortLabel: 'Tarjetas', shortcut: '5', icon: CardsIcon },
+  {
+    id: 'patrimony',
+    label: 'Patrimonio',
+    shortLabel: 'Activos',
+    shortcut: '6',
+    icon: PatrimonyIcon,
+  },
 ] as const
 
 export const App: React.FC = () => {
   const { isAuthenticated, isUnlocked, logout, user } = useAuthStore()
   const { hydrateFromDrive, isQuotaExceeded, dismissQuotaModal, forceResync } = useSyncStore()
   const [activeTab, setActiveTab] = useState<
-    'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'settings'
+    'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'patrimony' | 'settings'
   >('matrix')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isSupportOpen, setIsSupportOpen] = useState(false)
@@ -232,14 +261,15 @@ export const App: React.FC = () => {
       }
       const keyMap: Record<
         string,
-        'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'settings'
+        'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'patrimony' | 'settings'
       > = {
         '1': 'matrix',
         '2': 'calendar',
         '3': 'income',
         '4': 'obligations',
         '5': 'cards',
-        '6': 'settings',
+        '6': 'patrimony',
+        '7': 'settings',
       }
       if ((e.key === 'g' || e.key === 'G') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
@@ -283,7 +313,7 @@ export const App: React.FC = () => {
   }
 
   const handleTabSelect = (
-    tab: 'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'settings',
+    tab: 'matrix' | 'calendar' | 'obligations' | 'cards' | 'income' | 'patrimony' | 'settings',
   ) => {
     setActiveTab(tab)
     setIsMobileMenuOpen(false)
@@ -427,14 +457,18 @@ export const App: React.FC = () => {
       {/* Mobile Drawer Overlay and Menu (<1024px) */}
       {isMobileMenuOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menú de navegación"
           data-testid="mobile-drawer-backdrop"
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm lg:hidden flex"
-          onClick={() => setIsMobileMenuOpen(false)}
+          onClick={e => {
+            if (e.target === e.currentTarget) setIsMobileMenuOpen(false)
+          }}
         >
           <div
             data-testid="mobile-nav-drawer"
             className="w-72 max-w-[85vw] bg-slate-900 border-r border-slate-800 h-full p-5 flex flex-col justify-between shadow-2xl"
-            onClick={e => e.stopPropagation()}
           >
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
@@ -604,7 +638,7 @@ export const App: React.FC = () => {
       {/* Mobile Floating Bottom Dock (Ergonomía de Pulgar - Fitts' Law) */}
       <nav
         aria-label="Navegación rápida móvil"
-        className="fixed bottom-2 sm:bottom-3 inset-x-2 sm:inset-x-3 z-40 lg:hidden max-w-md mx-auto bg-slate-950/92 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 grid grid-cols-5 gap-0.5 mb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-2 sm:bottom-3 inset-x-2 sm:inset-x-3 z-40 lg:hidden max-w-md mx-auto bg-slate-950/92 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-1 sm:p-1.5 shadow-2xl shadow-black/80 grid grid-cols-6 gap-0.5 mb-[env(safe-area-inset-bottom)]"
       >
         {navItems.map(item => {
           const Icon = item.icon
@@ -634,6 +668,7 @@ export const App: React.FC = () => {
           {activeTab === 'matrix' && <FinancialMatrix />}
           {activeTab === 'calendar' && <MonthlyInstallmentsView />}
           {activeTab === 'cards' && <CreditCardsDashboard />}
+          {activeTab === 'patrimony' && <AccountsPatrimonyView />}
           {activeTab === 'income' && <IncomeListView />}
           {activeTab === 'obligations' && <ObligationsList />}
           {activeTab === 'settings' && (

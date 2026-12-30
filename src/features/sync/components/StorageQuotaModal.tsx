@@ -33,12 +33,11 @@ export const StorageQuotaModal: React.FC<StorageQuotaModalProps> = ({
       aria-labelledby="storage-quota-title"
       aria-describedby="storage-quota-description"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-7 space-y-6 text-slate-100 relative"
-        onClick={e => e.stopPropagation()}
-      >
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-7 space-y-6 text-slate-100 relative">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 pb-4">
           <div className="flex items-center gap-3">

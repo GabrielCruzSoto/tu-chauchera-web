@@ -77,4 +77,53 @@ describe('SyncService', () => {
       expect(driveClient.writeDomain).not.toHaveBeenCalled()
     })
   })
+
+  describe('timer, cancellation, forceSync, and error paths', () => {
+    it('returns early when flushing with empty queue', async () => {
+      await syncService.flush()
+      expect(driveClient.writeDomain).not.toHaveBeenCalled()
+      expect(driveClient.writeMeta).not.toHaveBeenCalled()
+    })
+
+    it('clears pending debounce timer on cancel and forceSync', async () => {
+      vi.useFakeTimers()
+      syncService.queueWrite('obligations')
+      expect(syncService.getPendingCount()).toBe(1)
+
+      syncService.cancel()
+      expect(syncService.getPendingCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(driveClient.writeDomain).not.toHaveBeenCalled()
+
+      syncService.queueWrite('incomes')
+      await syncService.forceSync()
+      expect(driveClient.writeDomain).toHaveBeenCalledTimes(1)
+      vi.useRealTimers()
+    })
+
+    it('flushes automatically after debounce interval', async () => {
+      syncService.queueWrite('categories')
+      await vi.waitFor(() => {
+        expect(driveClient.writeDomain).toHaveBeenCalledWith('categories', expect.any(ArrayBuffer))
+      })
+    })
+
+    it('skips settings if injected directly into pendingDomains', async () => {
+      ;(
+        syncService as unknown as { pendingDomains: Set<string> }
+      ).pendingDomains.add('settings')
+      await syncService.flush()
+      expect(driveClient.writeDomain).not.toHaveBeenCalled()
+      expect(syncService.getPendingCount()).toBe(0)
+    })
+
+    it('reports ERROR status when drive write throws', async () => {
+      const boom = new Error('upload failed')
+      driveClient.writeDomain = vi.fn().mockRejectedValue(boom)
+      syncService.queueWrite('obligations')
+
+      await syncService.flush()
+      expect(stateProvider.onSyncStatusChange).toHaveBeenCalledWith('ERROR', boom)
+    })
+  })
 })

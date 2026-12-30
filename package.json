@@ -47,6 +47,8 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
-    "format": "prettier --write src/"
+    "format": "prettier --write src/",
+    "sonar:gate": "bash scripts/sonar-gate.sh",
+    "sonar:gate:auto": "bash scripts/sonar-gate.sh --auto-start"
   }
 }

@@ -102,4 +102,61 @@ describe('TermsOfServicePage Component', () => {
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     document.body.removeChild(targetElem)
   })
+
+  it('toggles mobile TOC, handles clipboard error, and renders fallback privacy link', async () => {
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    })
+
+    const { unmount } = render(<TermsOfServicePage onBack={mockOnBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /copiar enlace/i }))
+    await Promise.resolve()
+    expect(screen.queryByText('✓ Copiado')).not.toBeInTheDocument()
+
+    // Mobile TOC toggle
+    const tocToggle = screen.getByRole('button', { name: /ver secciones/i })
+    fireEvent.click(tocToggle)
+    expect(screen.getByRole('button', { name: /ocultar/i })).toBeInTheDocument()
+
+    // Fallback privacy anchor link when onNavigateToPrivacy omitted
+    expect(screen.getAllByRole('link', { name: /política de privacidad/i })[0]).toHaveAttribute(
+      'href',
+      '/privacidad',
+    )
+    unmount()
+
+    // Blockquotes, list switches, and internal privacy link click inside markdown
+    vi.resetModules()
+    vi.doMock('../content/termsOfServiceContent', () => ({
+      TERMS_OF_SERVICE_MD: [
+        '# Titulo',
+        '## 1. Seccion',
+        'Ver [Política](/privacidad) y [Externo](https://example.com).',
+        '- Bullet',
+        '1. Ordenado',
+        '> ⚠️ ADVERTENCIA importante',
+        '```',
+        'diag line',
+        '```',
+        '> 🚫 PROHIBICIÓN ESTRICTA',
+        '> Nota neutral',
+        '- Otro bullet',
+      ].join('\n'),
+    }))
+    try {
+      const { TermsOfServicePage: MockedTerms } = await import('./TermsOfServicePage')
+      const onPrivacy = vi.fn()
+      render(<MockedTerms onBack={mockOnBack} onNavigateToPrivacy={onPrivacy} />)
+      expect(screen.getByText(/ADVERTENCIA importante/i)).toBeInTheDocument()
+      expect(screen.getByText(/PROHIBICIÓN ESTRICTA/i)).toBeInTheDocument()
+      expect(screen.getByText(/diag line/i)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('link', { name: 'Política' }))
+      expect(onPrivacy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.doUnmock('../content/termsOfServiceContent')
+      vi.resetModules()
+    }
+  })
 })

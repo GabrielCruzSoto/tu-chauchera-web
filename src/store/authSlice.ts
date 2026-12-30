@@ -16,7 +16,10 @@ import {
 } from '@/shared/utils/crypto'
 import { DriveClient } from '@/shared/services/driveClient'
 import { CURRENT_SCHEMA_VERSION } from '@/shared/constants/version'
+import { wrapDomainEnvelope } from '@/shared/migrations/migrate'
+import { isCustomBudgetPeriod, normalizeBudgetPeriod } from '@/shared/utils/budgetPeriod'
 import type { SettingsStore } from '@/shared/types/domain'
+import type { BudgetPeriodConfig, UserPreferences } from '@/shared/types/settings'
 
 export interface AuthState {
   user: GoogleUser | null
@@ -31,7 +34,7 @@ export interface AuthState {
   // Actions
   setOAuthSession: (user: GoogleUser, accessToken: string) => void
   checkDriveStatus: () => Promise<void>
-  setupMasterPassword: (password: string) => Promise<void>
+  setupMasterPassword: (password: string, initialBudgetPeriod?: BudgetPeriodConfig) => Promise<void>
   unlockWithMasterPassword: (password: string) => Promise<boolean>
   logout: () => void
 }
@@ -86,7 +89,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  setupMasterPassword: async (password: string) => {
+  setupMasterPassword: async (password: string, initialBudgetPeriod?: BudgetPeriodConfig) => {
     const { accessToken } = get()
     if (!accessToken) throw new Error('OAuth session required')
 
@@ -107,6 +110,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const driveClient = new DriveClient(() => accessToken)
       await driveClient.writeDomain('settings', encryptedSettings)
+
+      // Persist optional initial budget period in preferences.enc BEFORE setting isUnlocked: true
+      // so hydrateFromDrive() does not overwrite it with defaults via resetPreferences().
+      if (initialBudgetPeriod && isCustomBudgetPeriod(initialBudgetPeriod)) {
+        const { useSettingsStore, DEFAULT_USER_PREFERENCES } = await import(
+          '@/features/settings/store/settingsSlice'
+        )
+        const initialPrefs: UserPreferences = {
+          ...DEFAULT_USER_PREFERENCES,
+          budgetPeriod: normalizeBudgetPeriod(initialBudgetPeriod),
+          updatedAt: new Date().toISOString(),
+        }
+        const wrappedPrefs = wrapDomainEnvelope('preferences', { preferences: initialPrefs })
+        const encryptedPrefs = await encryptData(key, wrappedPrefs)
+        await driveClient.writeDomain('preferences', encryptedPrefs)
+        useSettingsStore.getState().setPreferences(initialPrefs)
+      }
 
       set({
         cryptoKey: key,

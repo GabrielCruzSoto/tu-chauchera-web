@@ -249,4 +249,145 @@ describe('creditCardSlice', () => {
     store.deletePurchase(purchase.id)
     expect(useCreditCardStore.getState().purchases[purchase.id]).toBeUndefined()
   })
+
+  describe('additional branches and guard clauses', () => {
+    it('covers setCreditCardsData, maintenance fees, and missing account guards', () => {
+      const store = useCreditCardStore.getState()
+      store.setCreditCardsData({ accounts: {}, purchases: {} })
+      expect(useCreditCardStore.getState().isLoaded).toBe(true)
+
+      // Defensive fallbacks for missing maps
+      store.setCreditCardsData({} as unknown as { accounts: {}; purchases: {} })
+      expect(useCreditCardStore.getState().accounts).toEqual({})
+
+      expect(store.updateAccount('missing', { institution: 'X' })).toBeNull()
+      expect(store.addPlastic('missing', 'A', '1111')).toBeNull()
+      store.removePlastic('missing', 'p-1')
+      expect(store.updatePurchase('missing', { description: 'X' })).toBeNull()
+      store.addRepayment('missing', { amountCents: toMoney(100), paymentDate: '2026-01-01' })
+      store.togglePeriodPaid('missing', '2026-01')
+
+      const acc = store.addAccount({
+        institution: 'Banco Test',
+        accountName: 'Black',
+        creditLimitCents: 1000000,
+        monthlyMaintenanceFeeCents: 3500,
+        monthlyMaintenanceFeeCurrency: 'CLP',
+        monthlyMaintenanceFeeAmount: 3500,
+        closingDay: 15,
+        dueDay: 5,
+        primaryHolderName: 'Owner',
+        primaryLastFour: '9999',
+      })
+      const extraPlastic = store.addPlastic(acc.id, 'Extra', '8888')!
+
+      // Update account keeping extra plastic untouched and updating maintenance fee fields
+      const updated = store.updateAccount(acc.id, {
+        institution: 'Banco Nuevo',
+        accountName: 'Signature',
+        monthlyMaintenanceFeeCents: 4000,
+        monthlyMaintenanceFeeCurrency: 'UF',
+        monthlyMaintenanceFeeAmount: 0.1,
+        primaryLastFour: '7777',
+      })
+      expect(updated?.institution).toBe('Banco Nuevo')
+      expect(updated?.monthlyMaintenanceFeeCents).toBe(4000)
+      expect(updated?.plastics[0]?.lastFourDigits).toBe('7777')
+      expect(updated?.plastics[1]?.holderName).toBe('Extra')
+
+      // Cannot remove TITULAR plastic
+      store.removePlastic(acc.id, acc.plastics[0]!.id)
+      expect(useCreditCardStore.getState().accounts[acc.id]?.plastics).toHaveLength(2)
+      expect(extraPlastic.id).toBeDefined()
+
+      // Toggle period paid on and off
+      store.togglePeriodPaid(acc.id, '2026-06')
+      expect(useCreditCardStore.getState().accounts[acc.id]?.paidPeriods).toEqual(['2026-06'])
+      store.togglePeriodPaid(acc.id, '2026-06')
+      expect(useCreditCardStore.getState().accounts[acc.id]?.paidPeriods).toEqual([])
+    })
+
+    it('covers deleteAccount keeping other account purchases and updatePurchase edge cases', () => {
+      const store = useCreditCardStore.getState()
+      const acc1 = store.addAccount({
+        institution: 'A',
+        accountName: 'A1',
+        creditLimitCents: 500000,
+        closingDay: 20,
+        dueDay: 5,
+        primaryHolderName: 'Owner',
+        primaryLastFour: '1111',
+      })
+      const acc2 = store.addAccount({
+        institution: 'B',
+        accountName: 'B1',
+        creditLimitCents: 500000,
+        closingDay: 20,
+        dueDay: 5,
+        primaryHolderName: 'Owner',
+        primaryLastFour: '2222',
+      })
+
+      // Purchase on unknown account falls back to (20, 5)
+      const orphanPurchase = store.addPurchase({
+        accountId: 'unknown-acc',
+        plasticId: 'unknown-pl',
+        description: 'Orphan',
+        purchaseDate: '2026-05-10',
+        totalAmountCents: 10000,
+        totalInstallments: 1,
+        payerType: 'PROPIO',
+      })
+      const acc2Purchase = store.addPurchase({
+        accountId: acc2.id,
+        plasticId: acc2.plastics[0]!.id,
+        description: 'Keep me',
+        purchaseDate: '2026-05-10',
+        totalAmountCents: 20000,
+        totalInstallments: 1,
+        payerType: 'PROPIO',
+      })
+
+      // Switch PROPIO -> TERCERO with no name (defaults to 'Tercero') and explicit period
+      const pTercero = store.updatePurchase(acc2Purchase.id, {
+        payerType: 'TERCERO',
+        firstInstallmentPeriod: '2026-07',
+      })
+      expect(pTercero?.thirdPartyReceivable?.thirdPartyName).toBe('Tercero')
+      expect(pTercero?.firstInstallmentPeriod).toBe('2026-07')
+
+      // Update existing TERCERO purchase with new date and amount
+      store.addRepayment(acc2Purchase.id, {
+        amountCents: toMoney(5000),
+        paymentDate: '2026-06-01',
+      })
+      const pTerceroUpdated = store.updatePurchase(acc2Purchase.id, {
+        purchaseDate: '2026-06-25',
+        totalAmountCents: 30000,
+        thirdPartyName: 'Sofía',
+      })
+      expect(pTerceroUpdated?.thirdPartyReceivable?.thirdPartyName).toBe('Sofía')
+      expect(pTerceroUpdated?.thirdPartyReceivable?.status).toBe('COBRADO_PARCIAL')
+
+      // Recalculate billing period on missing account
+      const orphanUpdated = store.updatePurchase(orphanPurchase.id, {
+        purchaseDate: '2026-06-25',
+      })
+      expect(orphanUpdated?.firstInstallmentPeriod).toBeDefined()
+
+      // Switch TERCERO -> PROPIO clears thirdPartyReceivable
+      const pPropio = store.updatePurchase(acc2Purchase.id, { payerType: 'PROPIO' })
+      expect(pPropio?.thirdPartyReceivable).toBeUndefined()
+
+      // addRepayment on PROPIO purchase is a no-op
+      store.addRepayment(acc2Purchase.id, {
+        amountCents: toMoney(1000),
+        paymentDate: '2026-06-02',
+      })
+
+      // deleteAccount removes acc1 without deleting acc2Purchase
+      store.deleteAccount(acc1.id)
+      expect(useCreditCardStore.getState().purchases[acc2Purchase.id]).toBeDefined()
+    })
+  })
 })

@@ -78,12 +78,11 @@ export const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
       aria-modal="true"
       aria-labelledby="quick-expense-modal-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md"
-      onClick={onClose}
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      <div
-        className="w-full sm:max-w-md max-h-[92vh] sm:max-h-[85vh] rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col overflow-hidden"
-        onClick={e => e.stopPropagation()}
-      >
+      <div className="w-full sm:max-w-md max-h-[92vh] sm:max-h-[85vh] rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex justify-between items-center px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-800 flex-shrink-0 bg-slate-900/90">
           <div className="flex items-center gap-2.5">
@@ -191,9 +190,9 @@ export const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
 
             {/* Método de Pago */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <p className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Medio de Pago
-              </label>
+              </p>
               <div className="grid grid-cols-3 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
                 <button
                   type="button"

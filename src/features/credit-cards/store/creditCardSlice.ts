@@ -22,6 +22,7 @@ export interface CreateAccountDTO {
   monthlyMaintenanceFeeCents?: number | undefined
   monthlyMaintenanceFeeCurrency?: 'CLP' | 'UF' | undefined
   monthlyMaintenanceFeeAmount?: number | undefined
+  maintenanceFeeWaiverThresholdCents?: number | undefined
   closingDay: number
   dueDay: number
   primaryHolderName: string
@@ -37,6 +38,7 @@ export interface UpdateAccountDTO {
   monthlyMaintenanceFeeCents?: number | undefined
   monthlyMaintenanceFeeCurrency?: 'CLP' | 'UF' | undefined
   monthlyMaintenanceFeeAmount?: number | undefined
+  maintenanceFeeWaiverThresholdCents?: number | undefined
   closingDay?: number | undefined
   dueDay?: number | undefined
   primaryHolderName?: string | undefined
@@ -49,6 +51,9 @@ export interface CreatePurchaseDTO {
   description: string
   purchaseDate: ISODate
   totalAmountCents: number
+  currency?: 'CLP' | 'USD' | undefined
+  internationalAmountUSD?: number | undefined
+  categoryId?: UUID | undefined
   totalInstallments: number
   firstInstallmentPeriod?: string | undefined
   payerType: 'PROPIO' | 'TERCERO'
@@ -61,6 +66,9 @@ export interface UpdatePurchaseDTO {
   description?: string | undefined
   purchaseDate?: ISODate | undefined
   totalAmountCents?: number | undefined
+  currency?: 'CLP' | 'USD' | undefined
+  internationalAmountUSD?: number | undefined
+  categoryId?: UUID | undefined
   totalInstallments?: number | undefined
   firstInstallmentPeriod?: string | undefined
   payerType?: 'PROPIO' | 'TERCERO' | undefined
@@ -139,6 +147,10 @@ export const useCreditCardStore = create<CreditCardState>((set, get) => ({
           : undefined,
       monthlyMaintenanceFeeCurrency: dto.monthlyMaintenanceFeeCurrency,
       monthlyMaintenanceFeeAmount: dto.monthlyMaintenanceFeeAmount,
+      maintenanceFeeWaiverThresholdCents:
+        dto.maintenanceFeeWaiverThresholdCents !== undefined
+          ? toMoney(dto.maintenanceFeeWaiverThresholdCents)
+          : undefined,
       closingDay: dto.closingDay,
       dueDay: dto.dueDay,
       plastics: [primaryPlastic],
@@ -195,6 +207,10 @@ export const useCreditCardStore = create<CreditCardState>((set, get) => ({
         dto.monthlyMaintenanceFeeCurrency ?? account.monthlyMaintenanceFeeCurrency,
       monthlyMaintenanceFeeAmount:
         dto.monthlyMaintenanceFeeAmount ?? account.monthlyMaintenanceFeeAmount,
+      maintenanceFeeWaiverThresholdCents:
+        dto.maintenanceFeeWaiverThresholdCents !== undefined
+          ? toMoney(dto.maintenanceFeeWaiverThresholdCents)
+          : account.maintenanceFeeWaiverThresholdCents,
       closingDay: dto.closingDay ?? account.closingDay,
       dueDay: dto.dueDay ?? account.dueDay,
       plastics: updatedPlastics,
@@ -314,6 +330,9 @@ export const useCreditCardStore = create<CreditCardState>((set, get) => ({
       description: dto.description,
       purchaseDate: dto.purchaseDate,
       totalAmountCents: toMoney(dto.totalAmountCents),
+      currency: dto.currency ?? 'CLP',
+      internationalAmountUSD: dto.internationalAmountUSD,
+      categoryId: dto.categoryId,
       totalInstallments: dto.totalInstallments,
       firstInstallmentPeriod,
       payerType: dto.payerType,
@@ -389,6 +408,9 @@ export const useCreditCardStore = create<CreditCardState>((set, get) => ({
       description: dto.description ?? purchase.description,
       purchaseDate: newPurchaseDate,
       totalAmountCents: newTotalAmountCents,
+      currency: dto.currency ?? purchase.currency,
+      internationalAmountUSD: dto.internationalAmountUSD ?? purchase.internationalAmountUSD,
+      categoryId: 'categoryId' in dto ? dto.categoryId : purchase.categoryId,
       totalInstallments: dto.totalInstallments ?? purchase.totalInstallments,
       firstInstallmentPeriod,
       payerType: newPayerType,

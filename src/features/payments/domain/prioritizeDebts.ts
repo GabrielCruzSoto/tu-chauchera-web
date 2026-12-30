@@ -1,4 +1,5 @@
 import type { Obligation, Installment, Category, UUID } from '@/shared/types/domain'
+import { isP2PReceivable } from '@/features/obligations/utils/p2pRoles'
 import { toMoney } from '@/shared/types/money'
 import type { DebtPayoffStrategy, PrioritizedDebt } from './types'
 
@@ -32,6 +33,7 @@ export function prioritizeDebts(
   for (const obligation of Object.values(obligations)) {
     if (obligation.status === 'DELETED' || obligation.status === 'PAID') continue
     if (obligation.type !== 'DEBT' && obligation.type !== 'P2P_DEBT') continue
+    if (obligation.type === 'P2P_DEBT' && isP2PReceivable(obligation.p2pMetadata?.role)) continue
 
     const pendingInsts = pendingByObligation[obligation.id] ?? []
     if (pendingInsts.length === 0) continue

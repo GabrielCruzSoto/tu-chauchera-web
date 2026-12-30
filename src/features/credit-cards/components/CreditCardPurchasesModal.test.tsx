@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
 import { CreditCardPurchasesModal } from './CreditCardPurchasesModal'
 import { useCreditCardStore } from '../store/creditCardSlice'
+import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { offsetPeriod } from '../utils/cycleCalculators'
 import { toMoney } from '@/shared/types/money'
 import { getLocalISODate, getLocalPeriod } from '@/shared/utils/date'
@@ -349,5 +350,228 @@ describe('CreditCardPurchasesModal', () => {
 
     expect(screen.getByText('🛍️ Cargar Compra con Tarjeta')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cargar Compra' })).toBeInTheDocument()
+
+    // Close the nested new purchase modal
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar modal de carga de compra/i }))
+    expect(screen.queryByText('🛍️ Cargar Compra con Tarjeta')).not.toBeInTheDocument()
+  })
+
+  it('returns null when closed or account is null', () => {
+    const { container, rerender } = render(
+      <CreditCardPurchasesModal
+        isOpen={false}
+        account={mockAccount}
+        purchases={mockPurchases}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+
+    rerender(
+      <CreditCardPurchasesModal
+        isOpen={true}
+        account={null}
+        purchases={mockPurchases}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('renders empty state and opens purchase modal from + Cargar Primera Compra', () => {
+    useCreditCardStore.setState({
+      accounts: { [mockAccount.id]: mockAccount },
+      purchases: {},
+      isLoaded: true,
+    })
+
+    render(
+      <CreditCardPurchasesModal
+        isOpen={true}
+        account={mockAccount}
+        purchases={[]}
+        onClose={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(/No hay compras registradas para esta tarjeta/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /\+ Cargar Primera Compra/i }))
+    expect(screen.getByText('🛍️ Cargar Compra con Tarjeta')).toBeInTheDocument()
+  })
+
+  it('uses purchases prop when store is not loaded and falls back to account prop and Titular label', () => {
+    useCreditCardStore.setState({
+      accounts: {},
+      purchases: {},
+      isLoaded: false,
+    })
+
+    const thirdPartyPurchases: CreditCardPurchase[] = [
+      {
+        id: 'tp-1',
+        accountId: 'account-1',
+        plasticId: 'unknown-plastic',
+        description: 'Compra Cobrada Total',
+        purchaseDate: todayStr,
+        firstInstallmentPeriod: prevMonthPeriod,
+        totalAmountCents: toMoney(30000),
+        totalInstallments: 0,
+        payerType: 'TERCERO',
+        thirdPartyReceivable: {
+          id: 'rec-tp-1',
+          purchaseId: 'tp-1',
+          thirdPartyName: 'Carlos',
+          totalOwedCents: toMoney(30000),
+          amountCollectedCents: toMoney(30000),
+          status: 'COBRADO_TOTAL',
+          repayments: [],
+        },
+        createdAt: todayStr,
+        updatedAt: todayStr,
+      },
+      {
+        id: 'tp-2',
+        accountId: 'account-1',
+        plasticId: 'plastic-1',
+        description: 'Compra Abonada Parcial',
+        purchaseDate: todayStr,
+        firstInstallmentPeriod: currentMonthPeriod,
+        totalAmountCents: toMoney(40000),
+        totalInstallments: 2,
+        payerType: 'TERCERO',
+        thirdPartyReceivable: {
+          id: 'rec-tp-2',
+          purchaseId: 'tp-2',
+          thirdPartyName: 'Ana',
+          totalOwedCents: toMoney(40000),
+          amountCollectedCents: toMoney(10000),
+          status: 'COBRADO_PARCIAL',
+          repayments: [],
+        },
+        createdAt: todayStr,
+        updatedAt: todayStr,
+      },
+      {
+        id: 'tp-3',
+        accountId: 'account-1',
+        plasticId: 'plastic-1',
+        description: 'Compra Pendiente Cobro',
+        purchaseDate: todayStr,
+        firstInstallmentPeriod: offsetPeriod(currentMonthPeriod, 1),
+        totalAmountCents: toMoney(20000),
+        totalInstallments: 1,
+        payerType: 'TERCERO',
+        thirdPartyReceivable: {
+          id: 'rec-tp-3',
+          purchaseId: 'tp-3',
+          thirdPartyName: 'Pedro',
+          totalOwedCents: toMoney(20000),
+          amountCollectedCents: toMoney(0),
+          status: 'PENDIENTE',
+          repayments: [],
+        },
+        createdAt: todayStr,
+        updatedAt: todayStr,
+      },
+      {
+        id: 'tp-4',
+        accountId: 'account-1',
+        plasticId: 'plastic-1',
+        description: 'Compra Tercero Sin Receivable',
+        purchaseDate: todayStr,
+        firstInstallmentPeriod: offsetPeriod(currentMonthPeriod, 2),
+        totalAmountCents: toMoney(10000),
+        totalInstallments: 1,
+        payerType: 'TERCERO',
+        createdAt: todayStr,
+        updatedAt: todayStr,
+      },
+    ]
+
+    const paidAccount: CreditCardAccount = {
+      ...mockAccount,
+      paidPeriods: [prevMonthPeriod],
+    }
+
+    render(
+      <CreditCardPurchasesModal
+        isOpen={true}
+        account={paidAccount}
+        purchases={thirdPartyPurchases}
+        onClose={vi.fn()}
+      />,
+    )
+
+    // Unknown plastic falls back to Titular
+    expect(screen.getByText('Titular')).toBeInTheDocument()
+
+    // Third-party badges
+    expect(screen.getByText('Persona pagó')).toBeInTheDocument()
+    expect(screen.getByText('Abonó parte')).toBeInTheDocument()
+    expect(screen.getByText('Cobro pendiente')).toBeInTheDocument()
+    expect(screen.getByText(/👤 Tercero/i)).toBeInTheDocument()
+
+    // Invalid numeric and empty start period inputs are safely ignored
+    const periodInput = screen.getByLabelText(/Indicar cantidad de períodos a mostrar/i)
+    fireEvent.change(periodInput, { target: { value: '0' } })
+    expect(periodInput).toHaveValue(3)
+
+    const startInput = screen.getByLabelText(/Indicar período inicial/i)
+    fireEvent.change(startInput, { target: { value: '' } })
+    expect(startInput).toHaveValue(prevMonthPeriod)
+
+    // Show 6 months so there is a column with no special badge and total = 0
+    fireEvent.click(screen.getByRole('button', { name: '6M' }))
+    expect(screen.getByRole('button', { name: /✓ Tarjeta Pagada/i })).toBeInTheDocument()
+  })
+
+  it('displays USD currency badge and real consumption category badge (FIN-02/FIN-07)', () => {
+    useObligationsStore.setState({
+      categories: {
+        'cat-viajes': {
+          id: 'cat-viajes',
+          name: 'Viajes',
+          color: 'sky',
+          createdAt: todayStr,
+          updatedAt: todayStr,
+        },
+      },
+    })
+    const specialPurchases: CreditCardPurchase[] = [
+      {
+        id: 'usd-cat',
+        accountId: 'account-1',
+        plasticId: 'plastic-1',
+        description: 'Hotel Miami',
+        purchaseDate: todayStr,
+        firstInstallmentPeriod: currentMonthPeriod,
+        totalAmountCents: toMoney(100000),
+        currency: 'USD',
+        internationalAmountUSD: 100,
+        categoryId: 'cat-viajes',
+        totalInstallments: 1,
+        payerType: 'PROPIO',
+        createdAt: todayStr,
+        updatedAt: todayStr,
+      },
+    ]
+
+    useCreditCardStore.setState({
+      accounts: { [mockAccount.id]: mockAccount },
+      purchases: { 'usd-cat': specialPurchases[0]! },
+      isLoaded: true,
+    })
+
+    render(
+      <CreditCardPurchasesModal
+        isOpen={true}
+        account={mockAccount}
+        purchases={specialPurchases}
+        onClose={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(/US\$ 100/)).toBeInTheDocument()
+    expect(screen.getByText('Viajes')).toBeInTheDocument()
   })
 })

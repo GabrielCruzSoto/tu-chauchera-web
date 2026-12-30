@@ -1,8 +1,14 @@
 import React, { useState } from 'react'
 import type { Installment, Obligation } from '@/shared/types/domain'
 import { usePaymentsStore } from '../store/paymentsSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { formatCLP, toMoney } from '@/shared/types/money'
 import { getLocalISODate } from '@/shared/utils/date'
+import {
+  formatPeriodRangeLabel,
+  isCustomBudgetPeriod,
+  resolvePeriodForDate,
+} from '@/shared/utils/budgetPeriod'
 
 interface PaymentModalProps {
   installment: Installment
@@ -12,6 +18,7 @@ interface PaymentModalProps {
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({ installment, obligation, onClose }) => {
   const { markPaid } = usePaymentsStore()
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
   const isEditing = installment.status === 'PAID'
   const isP2P = obligation.type === 'P2P_DEBT'
   const isLent =
@@ -27,6 +34,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ installment, obligat
   const [paidDate, setPaidDate] = useState(installment.paidDate ?? getLocalISODate())
   const [paidAmount, setPaidAmount] = useState<number>(installment.amountCents)
   const [notes, setNotes] = useState(installment.notes ?? '')
+  const assignedPeriod = resolvePeriodForDate(paidDate, budgetPeriod)
+  const isCustomPeriod = isCustomBudgetPeriod(budgetPeriod)
 
   const customScheduledAmount =
     obligation.p2pMetadata?.installmentScheduleMode === 'VARIABLE'
@@ -220,7 +229,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ installment, obligat
               />
               <p className="text-[11px] text-slate-500 mt-1">
                 El período asignado será automáticamente:{' '}
-                <strong className="text-slate-300">{paidDate.slice(0, 7)}</strong>
+                <strong className="text-slate-300">{assignedPeriod}</strong>
+                {isCustomPeriod && (
+                  <span className="text-emerald-400/80 ml-1">
+                    ({formatPeriodRangeLabel(assignedPeriod, budgetPeriod)})
+                  </span>
+                )}
               </p>
             </div>
 

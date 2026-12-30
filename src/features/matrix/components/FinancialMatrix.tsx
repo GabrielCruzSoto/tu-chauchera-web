@@ -1,11 +1,21 @@
 import React, { useState } from 'react'
 import {
   useMatrixComputation,
+  type CreditCardGroupingMode,
   type MatrixSubcategory,
   type P2PPersonGroup,
 } from '../hooks/useMatrixComputation'
 import { formatCLP, toMoney } from '@/shared/types/money'
 import { useIncomeStore, getTotalIncomeForPeriod } from '@/features/income/store/incomeSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
+import { computeMonthlyCashRollover } from '@/features/accounts/domain/patrimonyEngine'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
+import {
+  formatPeriodRangeLabel,
+  getCurrentBudgetPeriod,
+  getNominalClosingDay,
+  isCustomBudgetPeriod,
+} from '@/shared/utils/budgetPeriod'
 import type { Category } from '@/shared/types/domain'
 import { MatrixItemDetailModal, type MatrixItemDetailPayload } from './MatrixItemDetailModal'
 import { getMatrixStatusConfig } from '../utils/matrixStatusStyles'
@@ -19,20 +29,34 @@ import { normalizeContactName } from '@/features/obligations/utils/contactMatchi
 type GroupByMode = 'category' | 'p2p' | 'type'
 
 export const FinancialMatrix: React.FC = () => {
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
+  const isCustomPeriod = isCustomBudgetPeriod(budgetPeriod)
   const [baseDate, setBaseDate] = useState(() => {
+    const initialPeriod = getCurrentBudgetPeriod(
+      new Date(),
+      useSettingsStore.getState().preferences.budgetPeriod,
+    )
+    const year = Number.parseInt(initialPeriod.slice(0, 4), 10)
+    const month = Number.parseInt(initialPeriod.slice(5, 7), 10)
+    if (!Number.isNaN(year) && !Number.isNaN(month)) {
+      return new Date(year, month - 1, 1)
+    }
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
   const [monthsCount, setMonthsCount] = useState<number>(6)
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table')
   const [groupBy, setGroupBy] = useState<GroupByMode>('category')
+  const [cardGroupingMode, setCardGroupingMode] =
+    useState<CreditCardGroupingMode>('payment_method')
   const [p2pFilter, setP2pFilter] = useState<'ALL' | 'RECEIVABLE' | 'PAYABLE'>('ALL')
   const [p2pPersonFilter, setP2pPersonFilter] = useState<string>('ALL')
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({})
   const [selectedItem, setSelectedItem] = useState<MatrixItemDetailPayload | null>(null)
 
-  const matrix = useMatrixComputation(baseDate, monthsCount)
+  const matrix = useMatrixComputation(baseDate, monthsCount, cardGroupingMode)
   const { incomes } = useIncomeStore()
+  const { accounts: financialAccounts, transfers: patrimonialTransfers } = useAccountsStore()
 
   const handleOpenSubcatDetail = (cat: Category, subcat: MatrixSubcategory) => {
     setSelectedItem({
@@ -124,6 +148,21 @@ export const FinancialMatrix: React.FC = () => {
   const totalReceivables = matrix.totalThirdPartyReceivables
   const totalPayables = matrix.totalThirdPartyPayables
   const totalNetMargin = totalIncomesInRange - totalPersonalOutflow
+  const hasFinancialAccounts = Object.keys(financialAccounts).length > 0
+  const periodIncomesMap = matrix.periods.reduce<Record<string, number>>((acc, p) => {
+    acc[p] = getTotalIncomeForPeriod(incomes, p)
+    return acc
+  }, {})
+  const cashRollover = hasFinancialAccounts
+    ? computeMonthlyCashRollover(
+        matrix.periods,
+        financialAccounts,
+        patrimonialTransfers,
+        periodIncomesMap,
+        matrix.personalColumnTotals,
+      )
+    : []
+  const hasRolloverTransfers = cashRollover.some(entry => entry.netTransfersImpactCents !== 0)
   const p2pReceivableCount = matrix.p2pGroups.filter(g => isP2PReceivable(g.role)).length
   const p2pPayableCount = matrix.p2pGroups.filter(g => isP2PPayable(g.role)).length
   const p2pPeopleOptions = Array.from(
@@ -248,6 +287,17 @@ export const FinancialMatrix: React.FC = () => {
                 →
               </button>
             </div>
+            {isCustomPeriod && budgetPeriod && (
+              <span
+                title="Ciclo de período personalizado activo"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[11px] font-medium whitespace-nowrap"
+              >
+                <span>Ciclo:</span>
+                <span className="font-mono font-semibold">
+                  día {budgetPeriod.startDay} → {getNominalClosingDay(budgetPeriod.startDay)}
+                </span>
+              </span>
+            )}
 
             {/* Horizon Selector */}
             <select
@@ -262,18 +312,50 @@ export const FinancialMatrix: React.FC = () => {
             </select>
           </div>
 
-          {/* Action Button: Expand / Collapse All (Category mode) */}
+          {/* Action Buttons: Card Grouping Toggle & Expand/Collapse All (Category mode) */}
           {groupBy === 'category' && (
-            <button
-              type="button"
-              onClick={toggleExpandAll}
-              aria-expanded={areAllExpanded}
-              aria-label={areAllExpanded ? 'Contraer subcategorías' : 'Desglosar subcategorías'}
-              className="min-h-[44px] sm:min-h-[36px] px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <span>{areAllExpanded ? '🔼' : '🔽'}</span>
-              <span>{areAllExpanded ? 'Contraer subcategorías' : 'Desglosar subcategorías'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Agrupación de compras con tarjeta"
+                className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1 text-xs"
+              >
+                <button
+                  type="button"
+                  aria-pressed={cardGroupingMode === 'payment_method'}
+                  onClick={() => setCardGroupingMode('payment_method')}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg font-medium transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    cardGroupingMode === 'payment_method'
+                      ? 'bg-slate-800 text-indigo-300 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Por Medio de Pago
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={cardGroupingMode === 'consumption_category'}
+                  onClick={() => setCardGroupingMode('consumption_category')}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg font-medium transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    cardGroupingMode === 'consumption_category'
+                      ? 'bg-slate-800 text-emerald-300 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Por Categoría
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={toggleExpandAll}
+                aria-expanded={areAllExpanded}
+                aria-label={areAllExpanded ? 'Contraer subcategorías' : 'Desglosar subcategorías'}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <span>{areAllExpanded ? '🔼' : '🔽'}</span>
+                <span>{areAllExpanded ? 'Contraer subcategorías' : 'Desglosar subcategorías'}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -536,7 +618,12 @@ export const FinancialMatrix: React.FC = () => {
                         key={period}
                         className="px-3 sm:px-4 py-3.5 text-right font-mono tabular-nums font-semibold min-w-[100px] sm:min-w-[120px]"
                       >
-                        {period}
+                        <div>{period}</div>
+                        {isCustomPeriod && (
+                          <div className="text-[9px] font-sans font-normal normal-case tracking-normal text-emerald-400/80 mt-0.5 whitespace-nowrap">
+                            {formatPeriodRangeLabel(period, budgetPeriod)}
+                          </div>
+                        )}
                       </th>
                     ))}
                     <th className="px-4 sm:px-5 py-3.5 text-right font-mono tabular-nums font-bold text-amber-400 min-w-[110px] sm:min-w-[130px]">
@@ -944,7 +1031,12 @@ export const FinancialMatrix: React.FC = () => {
                       key={period}
                       className="px-3 sm:px-4 py-3.5 sm:py-4 text-right font-mono tabular-nums font-semibold min-w-[100px] sm:min-w-[120px]"
                     >
-                      {period}
+                      <div>{period}</div>
+                      {isCustomPeriod && (
+                        <div className="text-[9px] font-sans font-normal normal-case tracking-normal text-emerald-400/80 mt-0.5 whitespace-nowrap">
+                          {formatPeriodRangeLabel(period, budgetPeriod)}
+                        </div>
+                      )}
                     </th>
                   ))}
                   <th className="px-4 sm:px-5 py-3.5 sm:py-4 text-right font-mono tabular-nums font-bold text-emerald-400 min-w-[110px] sm:min-w-[130px]">
@@ -1138,13 +1230,16 @@ export const FinancialMatrix: React.FC = () => {
 
               {/* Totals & Cash Flow Footers */}
               <tfoot className="bg-slate-950/95 text-xs border-t-2 border-slate-700/80 font-bold divide-y divide-slate-800/80">
-                {/* Total Egresos */}
+                {/* Total Egresos (Flujo Propio — excludes third-party passthrough receivables) */}
                 <tr>
                   <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-rose-400 uppercase tracking-wider sticky left-0 bg-slate-950 border-r border-slate-800 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
-                    Total Egresos
+                    <span>Total Egresos</span>
+                    <span className="block text-[9px] font-normal normal-case tracking-normal text-slate-400">
+                      Flujo propio
+                    </span>
                   </td>
                   {matrix.periods.map(period => {
-                    const total = matrix.columnTotals[period] ?? 0
+                    const total = matrix.personalColumnTotals[period] ?? 0
                     return (
                       <td
                         key={period}
@@ -1155,9 +1250,35 @@ export const FinancialMatrix: React.FC = () => {
                     )
                   })}
                   <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-right font-mono tabular-nums text-rose-300 whitespace-nowrap">
-                    {formatCLP(toMoney(matrix.grandTotal))}
+                    {formatCLP(toMoney(totalPersonalOutflow))}
                   </td>
                 </tr>
+
+                {/* Flujo de Terceros / Por Cobrar (Passthrough) */}
+                {totalReceivables > 0 && (
+                  <tr data-testid="matrix-third-party-passthrough-row">
+                    <td className="px-4 sm:px-5 py-2.5 text-amber-300 uppercase tracking-wider sticky left-0 bg-slate-950 border-r border-slate-800 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                      <span>Flujo de Terceros / Por Cobrar</span>
+                      <span className="block text-[9px] font-normal normal-case tracking-normal text-slate-400">
+                        Reembolsos esperados (no afecta margen)
+                      </span>
+                    </td>
+                    {matrix.periods.map(period => {
+                      const recTotal = matrix.receivableColumnTotals[period] ?? 0
+                      return (
+                        <td
+                          key={period}
+                          className="px-3 sm:px-4 py-2.5 text-right font-mono tabular-nums text-amber-300 whitespace-nowrap"
+                        >
+                          {recTotal > 0 ? formatCLP(toMoney(recTotal)) : '—'}
+                        </td>
+                      )
+                    })}
+                    <td className="px-4 sm:px-5 py-2.5 text-right font-mono tabular-nums text-amber-300 whitespace-nowrap">
+                      {formatCLP(toMoney(totalReceivables))}
+                    </td>
+                  </tr>
+                )}
 
                 {/* Total Ingresos */}
                 <tr>
@@ -1210,9 +1331,9 @@ export const FinancialMatrix: React.FC = () => {
                     Capacidad de Ahorro / Margen
                   </td>
                   {matrix.periods.map(period => {
-                    const expenses = matrix.columnTotals[period] ?? 0
+                    const ownExpenses = matrix.personalColumnTotals[period] ?? 0
                     const income = getTotalIncomeForPeriod(incomes, period)
-                    const margin = income - expenses
+                    const margin = income - ownExpenses
                     const isPositive = margin >= 0
 
                     return (
@@ -1232,6 +1353,72 @@ export const FinancialMatrix: React.FC = () => {
                     {formatCLP(toMoney(totalNetMargin))}
                   </td>
                 </tr>
+
+                {/* Cash Rollover Rows (FIN-06) when liquid/patrimonial accounts exist */}
+                {cashRollover.length > 0 && (
+                  <>
+                    <tr data-testid="matrix-cash-opening-row" className="bg-slate-950/90">
+                      <td className="px-4 sm:px-5 py-2.5 text-slate-300 uppercase tracking-wider sticky left-0 bg-slate-950 border-r border-slate-800 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                        Saldo Inicial Caja
+                      </td>
+                      {cashRollover.map(entry => (
+                        <td
+                          key={entry.period}
+                          className="px-3 sm:px-4 py-2.5 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap"
+                        >
+                          {formatCLP(toMoney(entry.openingBalanceCents))}
+                        </td>
+                      ))}
+                      <td className="px-4 sm:px-5 py-2.5 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                        {formatCLP(toMoney(cashRollover[0]!.openingBalanceCents))}
+                      </td>
+                    </tr>
+                    {hasRolloverTransfers && (
+                      <tr data-testid="matrix-cash-transfers-row" className="bg-slate-950/90">
+                        <td className="px-4 sm:px-5 py-2.5 text-indigo-300 uppercase tracking-wider sticky left-0 bg-slate-950 border-r border-slate-800 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                          Transferencias Ahorro / Inversión
+                        </td>
+                        {cashRollover.map(entry => (
+                          <td
+                            key={entry.period}
+                            className="px-3 sm:px-4 py-2.5 text-right font-mono tabular-nums text-indigo-300 whitespace-nowrap"
+                          >
+                            {entry.netTransfersImpactCents !== 0
+                              ? `${entry.netTransfersImpactCents > 0 ? '+' : ''}${formatCLP(toMoney(entry.netTransfersImpactCents))}`
+                              : '—'}
+                          </td>
+                        ))}
+                        <td className="px-4 sm:px-5 py-2.5 text-right font-mono tabular-nums text-indigo-300 whitespace-nowrap">
+                          {(() => {
+                            const sumTransfers = cashRollover.reduce(
+                              (sum, e) => sum + e.netTransfersImpactCents,
+                              0,
+                            )
+                            return `${sumTransfers > 0 ? '+' : ''}${formatCLP(toMoney(sumTransfers))}`
+                          })()}
+                        </td>
+                      </tr>
+                    )}
+                    <tr data-testid="matrix-cash-closing-row" className="bg-slate-900/95">
+                      <td className="px-4 sm:px-5 py-3 text-teal-300 uppercase tracking-wider sticky left-0 bg-slate-950 border-r border-slate-800 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                        Saldo Final Caja
+                      </td>
+                      {cashRollover.map(entry => (
+                        <td
+                          key={entry.period}
+                          className={`px-3 sm:px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap ${
+                            entry.closingBalanceCents >= 0 ? 'text-teal-300' : 'text-rose-400'
+                          }`}
+                        >
+                          {formatCLP(toMoney(entry.closingBalanceCents))}
+                        </td>
+                      ))}
+                      <td className="px-4 sm:px-5 py-3 text-right font-mono tabular-nums text-teal-300 whitespace-nowrap">
+                        {formatCLP(toMoney(cashRollover[cashRollover.length - 1]!.closingBalanceCents))}
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tfoot>
             </table>
           </div>

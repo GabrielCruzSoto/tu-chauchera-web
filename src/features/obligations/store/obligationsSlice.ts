@@ -23,8 +23,10 @@ import {
 import { DEFAULT_CATEGORIES } from '../constants/categories'
 import { findExactDuplicateContact, normalizeContactName } from '../utils/contactMatching'
 import { getLocalISODate } from '@/shared/utils/date'
+import { resolvePeriodForDate } from '@/shared/utils/budgetPeriod'
 import { toMoney } from '@/shared/types/money'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 
 export type QuickExpensePaymentMethod = 'DEBIT' | 'CASH' | 'TRANSFER'
 
@@ -446,8 +448,11 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
     const id = crypto.randomUUID()
     const now = new Date().toISOString()
     const expenseDate = dto.date ?? getLocalISODate()
-    const dueDay = parseInt(expenseDate.slice(8, 10), 10) || 1
-    const period = expenseDate.slice(0, 7)
+    const dueDay = Number.parseInt(expenseDate.slice(8, 10), 10) || 1
+    const period = resolvePeriodForDate(
+      expenseDate,
+      useSettingsStore.getState().preferences.budgetPeriod,
+    )
     const methodLabels: Record<QuickExpensePaymentMethod, string> = {
       DEBIT: 'Tarjeta de Débito',
       CASH: 'Efectivo',
@@ -591,7 +596,14 @@ export const useObligationsStore = create<ObligationsState>((set, get) => ({
               ...inst,
               status: 'PAID',
               paidDate: inst.paidDate ?? inst.dueDate,
-              period: inst.period ?? (inst.dueDate !== '—' ? inst.dueDate.slice(0, 7) : undefined),
+              period:
+                inst.period ??
+                (inst.dueDate !== '—'
+                  ? resolvePeriodForDate(
+                      inst.dueDate,
+                      useSettingsStore.getState().preferences.budgetPeriod,
+                    )
+                  : undefined),
               notes: inst.notes ?? 'Amortización registrada',
             }
             newInstallmentsMap[inst.id] = updatedInst

@@ -6,6 +6,7 @@ import { CreditCardPurchasesModal } from './CreditCardPurchasesModal'
 import { StatementImportModal } from './StatementImportModal'
 import { ThirdPartyReceivablesView } from './ThirdPartyReceivablesView'
 import { formatCLP, toMoney } from '@/shared/types/money'
+import { computeCreditCardDebtSummary } from '../utils/creditCardDebt'
 import type { CreditCardAccount } from '@/shared/types/domain'
 
 export const CreditCardsDashboard: React.FC = () => {
@@ -114,14 +115,8 @@ export const CreditCardsDashboard: React.FC = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {accountList.map(acc => {
-                const accPurchases = purchaseList.filter(p => p.accountId === acc.id)
-                const totalDebt = accPurchases.reduce((sum, p) => sum + p.totalAmountCents, 0)
-                const isLimitExceeded = acc.creditLimitCents > 0 && totalDebt > acc.creditLimitCents
-                const excessDebt = isLimitExceeded ? totalDebt - acc.creditLimitCents : 0
-                const utilizationPct =
-                  acc.creditLimitCents > 0
-                    ? Math.round((totalDebt / acc.creditLimitCents) * 100)
-                    : 0
+                const debt = computeCreditCardDebtSummary(acc, purchaseList)
+                const isLimitExceeded = debt.isAnyOverLimit
 
                 return (
                   <div
@@ -153,33 +148,84 @@ export const CreditCardsDashboard: React.FC = () => {
 
                     <div className="bg-slate-800/60 p-3 rounded-xl space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Límite Total:</span>
+                        <span className="text-slate-400">
+                          {debt.hasInternationalLimit ? 'Cupo Nacional (CLP):' : 'Límite Total:'}
+                        </span>
                         <span className="text-white font-medium">
                           {formatCLP(acc.creditLimitCents)}
                         </span>
                       </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Deuda Registrada:</span>
+                        <span className="text-slate-400">Deuda Viva (CLP):</span>
                         <span
                           className={`font-medium ${
-                            isLimitExceeded ? 'text-rose-400 font-bold' : 'text-amber-300'
+                            debt.isNationalOverLimit ? 'text-rose-400 font-bold' : 'text-amber-300'
                           }`}
                         >
-                          {formatCLP(toMoney(totalDebt))}
+                          {formatCLP(toMoney(debt.nationalActiveDebtCents))}
                           {acc.creditLimitCents > 0 && (
                             <span className="text-[10px] ml-1.5 opacity-80">
-                              ({utilizationPct}%)
+                              ({debt.nationalUtilizationPct}%)
                             </span>
                           )}
                         </span>
                       </div>
-                      {isLimitExceeded && (
-                        <div className="flex justify-between text-xs text-rose-400 font-semibold pt-1 border-t border-rose-900/40">
-                          <span>Límite Excedido por:</span>
-                          <span>+{formatCLP(toMoney(excessDebt))}</span>
+                      {acc.creditLimitCents > 0 && (
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Disponible (CLP):</span>
+                          <span className="text-emerald-400 font-medium">
+                            {formatCLP(toMoney(debt.nationalAvailableCents))}
+                          </span>
                         </div>
                       )}
-                      <div className="flex justify-between text-xs">
+                      {debt.isNationalOverLimit && (
+                        <div className="flex justify-between text-xs text-rose-400 font-semibold pt-1 border-t border-rose-900/40">
+                          <span>Límite Excedido por:</span>
+                          <span>+{formatCLP(toMoney(debt.nationalExcessCents))}</span>
+                        </div>
+                      )}
+
+                      {debt.hasInternationalLimit && (
+                        <div className="pt-2 mt-2 border-t border-slate-700/60 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-sky-300 font-medium">
+                              Cupo Internacional (USD):
+                            </span>
+                            <span className="text-white font-medium">
+                              US$ {debt.internationalLimitUSD.toLocaleString('es-CL')}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-400">Deuda Viva (USD):</span>
+                            <span
+                              className={`font-medium ${
+                                debt.isInternationalOverLimit
+                                  ? 'text-rose-400 font-bold'
+                                  : 'text-sky-300'
+                              }`}
+                            >
+                              US$ {debt.internationalActiveDebtUSD.toLocaleString('es-CL')}
+                              <span className="text-[10px] ml-1.5 opacity-80">
+                                ({debt.internationalUtilizationPct}%)
+                              </span>
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-400">Disponible (USD):</span>
+                            <span className="text-emerald-400 font-medium">
+                              US$ {debt.internationalAvailableUSD.toLocaleString('es-CL')}
+                            </span>
+                          </div>
+                          {debt.isInternationalOverLimit && (
+                            <div className="flex justify-between text-xs text-rose-400 font-semibold pt-1 border-t border-rose-900/40">
+                              <span>Límite USD Excedido por:</span>
+                              <span>+US$ {debt.internationalExcessUSD.toLocaleString('es-CL')}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex justify-between text-xs pt-1">
                         <span className="text-slate-400">Vence:</span>
                         <span className="text-white font-medium">Día {acc.dueDay} de cada mes</span>
                       </div>

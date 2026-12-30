@@ -4,6 +4,8 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { FinancialMatrix } from '../components/FinancialMatrix'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { toMoney } from '@/shared/types/money'
 import { getLocalPeriod } from '@/shared/utils/date'
 
@@ -385,5 +387,315 @@ describe('FinancialMatrix Component & Responsive Toggle', () => {
     const table = screen.getByRole('table')
     expect(within(table).getByText('María González')).toBeInTheDocument()
     expect(within(table).queryByText('Isis Paris')).not.toBeInTheDocument()
+  })
+
+  it('covers prev period, horizon change, custom period badge, category/subcat row clicks, and real/estimated incomes', () => {
+    const currentPeriod = getLocalPeriod()
+    useSettingsStore.setState(s => ({
+      preferences: { ...s.preferences, budgetPeriod: { mode: 'CUSTOM_DAY', startDay: 15 } },
+    }))
+    useIncomeStore.setState({
+      incomes: {
+        'inc-real': {
+          id: 'inc-real',
+          description: 'Sueldo Real',
+          amountCents: toMoney(500000),
+          type: 'FIXED',
+          status: 'REAL',
+          period: currentPeriod,
+          createdAt: '',
+        },
+        'inc-est': {
+          id: 'inc-est',
+          description: 'Bono Est',
+          amountCents: toMoney(100000),
+          type: 'VARIABLE',
+          status: 'ESTIMATED',
+          period: currentPeriod,
+          createdAt: '',
+        },
+      },
+      isLoaded: true,
+    })
+    useObligationsStore.setState(prev => ({
+      ...prev,
+      obligations: {
+        ...prev.obligations,
+        'obl-exp': {
+          id: 'obl-exp',
+          categoryId: 'cat-2',
+          subcategory: 'Internet',
+          detail: 'Fibra',
+          type: 'EXPENSE',
+          totalAmountCents: toMoney(30000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(30000),
+          startDate: `${currentPeriod}-01`,
+          dueDay: 10,
+          status: 'PENDING',
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-p2p-cat': {
+          id: 'obl-p2p-cat',
+          categoryId: 'cat-1',
+          subcategory: 'Loan P2P',
+          detail: 'Zapatillas',
+          type: 'P2P_DEBT',
+          totalAmountCents: toMoney(80000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(80000),
+          startDate: `${currentPeriod}-01`,
+          dueDay: 12,
+          status: 'PENDING',
+          p2pMetadata: {
+            role: 'LENT_MY_CARD',
+            thirdPartyName: 'Loan P2P',
+            productDescription: 'Zapatillas',
+            cardIssuer: 'BCI',
+            baseInstallmentAmountCents: toMoney(80000),
+            totalMonthlyChargeCents: toMoney(80000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      installments: {
+        ...prev.installments,
+        'inst-exp': {
+          id: 'inst-exp',
+          obligationId: 'obl-exp',
+          installmentNumber: 1,
+          amountCents: toMoney(30000),
+          dueDate: `${currentPeriod}-10`,
+          status: 'PENDING',
+        },
+        'inst-p2p-cat': {
+          id: 'inst-p2p-cat',
+          obligationId: 'obl-p2p-cat',
+          installmentNumber: 1,
+          amountCents: toMoney(80000),
+          dueDate: `${currentPeriod}-12`,
+          status: 'PENDING',
+        },
+      },
+    }))
+
+    render(<FinancialMatrix />)
+    expect(screen.getByTitle('Ciclo de período personalizado activo')).toBeInTheDocument()
+
+    // Prev button and horizon selector
+    fireEvent.click(screen.getByRole('button', { name: /Mes anterior/i }))
+    fireEvent.change(screen.getByLabelText(/Cantidad de meses a proyectar/i), {
+      target: { value: '12' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Mes siguiente/i }))
+
+    // Click category row directly & subcategory row directly in table view
+    fireEvent.click(screen.getByText('Créditos'))
+    const loanDetailBtn = screen.getByRole('button', { name: /Ver detalle de Loan P2P/i })
+    fireEvent.click(loanDetailBtn.closest('tr')!)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar detalle/i }))
+
+    // Expand Servicios to show EXPENSE badge
+    fireEvent.click(screen.getByRole('button', { name: /Expandir Servicios/i }))
+    expect(screen.getAllByText(/Gasto/i).length).toBeGreaterThanOrEqual(1)
+
+    // Switch to Cards view and test keyboard expand/collapse & subcategory open
+    fireEvent.click(screen.getByRole('button', { name: /Vista tarjetas/i }))
+    const catHeader = screen.getByRole('button', { name: /categoria|categoría créditos/i })
+    fireEvent.keyDown(catHeader, { key: 'Enter' })
+    fireEvent.keyDown(catHeader, { key: ' ' })
+    const loanCardBtn = screen.getByRole('button', { name: /Ver detalle de Loan P2P/i })
+    fireEvent.click(loanCardBtn)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar detalle/i }))
+    fireEvent.keyDown(loanCardBtn, { key: 'Enter' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar detalle/i }))
+
+    // Switch to P2P view: filters, person select, cards view, empty filter state, and back to Categorías
+    fireEvent.click(screen.getByRole('button', { name: /Deudas Terceros/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Me deben/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Todos/i }))
+
+    // P2P cards view click and keyboard
+    const p2pCard = screen.getByRole('button', { name: /Ver detalle de Loan P2P/i })
+    fireEvent.click(p2pCard)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar detalle/i }))
+    fireEvent.keyDown(p2pCard, { key: 'Enter' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar detalle/i }))
+
+    // Person filter dropdown
+    const personSelect = screen.getByLabelText(/Filtrar por persona o acreedor/i)
+    fireEvent.change(personSelect, { target: { value: 'loan p2p' } })
+    expect(screen.getByRole('button', { name: /Ver detalle de Loan P2P/i })).toBeInTheDocument()
+
+    // No match state when combining PAYABLE with a RECEIVABLE person
+    fireEvent.click(screen.getByRole('button', { name: /A quién le debo/i }))
+    expect(screen.getByText(/No hay registros para el filtro seleccionado/i)).toBeInTheDocument()
+
+    // Switch back to Categorías and table
+    fireEvent.click(screen.getByRole('button', { name: /Categorías/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Vista tabla/i }))
+    expect(screen.getByTestId('matrix-table-view')).toBeInTheDocument()
+
+    useSettingsStore.getState().resetPreferences()
+  })
+
+  it('renders empty states for P2P view and empty category rows', () => {
+    useObligationsStore.setState({
+      categories: {
+        'cat-empty': { id: 'cat-empty', name: 'Vacía', color: 'slate', createdAt: '', updatedAt: '' },
+      },
+      obligations: {},
+      installments: {},
+      isLoaded: true,
+    })
+    useIncomeStore.setState({ incomes: {}, isLoaded: true })
+
+    render(<FinancialMatrix />)
+    fireEvent.click(screen.getByRole('button', { name: /Expandir Vacía/i }))
+    expect(screen.getByText(/Sin subcategorías registradas para esta categoría/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Deudas Terceros/i }))
+    expect(screen.getByText(/No hay deudas o préstamos con terceros/i)).toBeInTheDocument()
+  })
+
+  it('reconciles own margin horizontally, displays third-party passthrough row, toggles card grouping, and renders cash rollover rows (FIN-03/FIN-06/FIN-07)', () => {
+    const currentPeriod = getLocalPeriod()
+    useIncomeStore.setState({
+      incomes: {
+        'inc-now': {
+          id: 'inc-now',
+          description: 'Sueldo',
+          amountCents: toMoney(1000000),
+          type: 'FIXED',
+          status: 'REAL',
+          period: currentPeriod,
+          createdAt: '',
+        },
+      },
+      isLoaded: true,
+    })
+    useObligationsStore.setState({
+      categories: {
+        'cat-1': { id: 'cat-1', name: 'Créditos', color: 'rose', createdAt: '', updatedAt: '' },
+      },
+      obligations: {
+        'obl-own': {
+          id: 'obl-own',
+          type: 'DEBT',
+          categoryId: 'cat-1',
+          subcategory: 'Banco',
+          detail: 'Cuota',
+          totalAmountCents: toMoney(100000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(100000),
+          startDate: `${currentPeriod}-05`,
+          dueDay: 5,
+          status: 'PENDING',
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-rec': {
+          id: 'obl-rec',
+          type: 'P2P_DEBT',
+          categoryId: 'cat-1',
+          subcategory: 'Amigo',
+          detail: 'Presté',
+          totalAmountCents: toMoney(250000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(250000),
+          p2pMetadata: {
+            role: 'LENT_MY_CARD',
+            thirdPartyName: 'Amigo',
+            productDescription: 'TV',
+            baseInstallmentAmountCents: toMoney(250000),
+            totalMonthlyChargeCents: toMoney(250000),
+          },
+          startDate: `${currentPeriod}-06`,
+          dueDay: 6,
+          status: 'PENDING',
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      installments: {
+        'i-own': {
+          id: 'i-own',
+          obligationId: 'obl-own',
+          installmentNumber: 1,
+          amountCents: toMoney(100000),
+          dueDate: `${currentPeriod}-05`,
+          status: 'PENDING',
+        },
+        'i-rec': {
+          id: 'i-rec',
+          obligationId: 'obl-rec',
+          installmentNumber: 1,
+          amountCents: toMoney(250000),
+          dueDate: `${currentPeriod}-06`,
+          status: 'PENDING',
+        },
+      },
+      isLoaded: true,
+    })
+    useAccountsStore.setState({
+      accounts: {
+        'a-chk': {
+          id: 'a-chk',
+          name: 'Cta Cte',
+          type: 'BANK_CHECKING',
+          initialBalanceCents: toMoney(500000),
+          reconciledAt: `${currentPeriod}-01`,
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+      goals: {},
+      transfers: {
+        'tr-1': {
+          id: 'tr-1',
+          fromAccountId: 'a-chk',
+          amountCents: toMoney(200000),
+          transferDate: `${currentPeriod}-10`,
+          period: currentPeriod,
+          type: 'SAVINGS_CONTRIBUTION',
+          description: 'Ahorro',
+          createdAt: '',
+        },
+      },
+      isLoaded: true,
+    })
+
+    render(<FinancialMatrix />)
+
+    // Passthrough row rendered separately
+    expect(screen.getByTestId('matrix-third-party-passthrough-row')).toBeInTheDocument()
+    // Cash rollover rows rendered
+    expect(screen.getByTestId('matrix-cash-opening-row')).toBeInTheDocument()
+    expect(screen.getByTestId('matrix-cash-transfers-row')).toBeInTheDocument()
+    expect(screen.getByTestId('matrix-cash-closing-row')).toBeInTheDocument()
+
+    // Toggle credit card grouping mode
+    const byCatBtn = screen.getByRole('button', { name: 'Por Categoría' })
+    const byPayBtn = screen.getByRole('button', { name: 'Por Medio de Pago' })
+    fireEvent.click(byCatBtn)
+    expect(byCatBtn).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(byPayBtn)
+    expect(byPayBtn).toHaveAttribute('aria-pressed', 'true')
+
+    // Margin reconciles strictly: 1.000.000 - 100.000 = +900.000 (excludes 250.000 P2P receivable)
+    expect(screen.getAllByText('+$900.000').length).toBeGreaterThanOrEqual(2)
+
+    useAccountsStore.getState().resetAccounts()
   })
 })

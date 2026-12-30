@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { PaymentModal } from './PaymentModal'
 import { usePaymentsStore } from '../store/paymentsSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { toMoney } from '@/shared/types/money'
 import type { Installment, Obligation } from '@/shared/types/domain'
 
@@ -149,5 +150,125 @@ describe('PaymentModal Component', () => {
     expect(screen.getByText('$300.000')).toBeInTheDocument()
     expect(screen.queryByText(/recargo \/ mora/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Pago con recargo detectado/i)).not.toBeInTheDocument()
+  })
+
+  it('renders P2P roles, cardIssuer, productDescription fallback, and lent headings', () => {
+    const lentCardObl: Obligation = {
+      ...sampleObl,
+      id: 'obl-lent-card',
+      type: 'P2P_DEBT',
+      subcategory: 'María',
+      detail: 'Notebook',
+      installmentAmountCents: toMoney(0),
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyName: 'María',
+        cardIssuer: 'Visa Falabella',
+        baseInstallmentAmountCents: toMoney(100000),
+        totalMonthlyChargeCents: toMoney(100000),
+      } as Obligation['p2pMetadata'],
+    }
+
+    const { rerender } = render(
+      <PaymentModal installment={pendingInst} obligation={lentCardObl} onClose={mockClose} />,
+    )
+    expect(screen.getByRole('heading', { name: 'Registrar Cobro de Cuota' })).toBeInTheDocument()
+    expect(screen.getByText(/Visa Falabella/)).toBeInTheDocument()
+    expect(screen.getByText('Presté mi tarjeta (Por cobrar)')).toBeInTheDocument()
+    expect(screen.getByText('Notebook')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Confirmar Cobro/i })).toBeInTheDocument()
+
+    // Editing mode for lent obligation
+    rerender(<PaymentModal installment={paidInst} obligation={lentCardObl} onClose={mockClose} />)
+    expect(screen.getByRole('heading', { name: 'Modificar Cobro de Cuota' })).toBeInTheDocument()
+
+    // USED_THEIR_CARD
+    rerender(
+      <PaymentModal
+        installment={pendingInst}
+        obligation={{
+          ...lentCardObl,
+          p2pMetadata: { ...lentCardObl.p2pMetadata!, role: 'USED_THEIR_CARD' },
+        }}
+        onClose={mockClose}
+      />,
+    )
+    expect(screen.getByText('Usé tarjeta ajena (Por pagar)')).toBeInTheDocument()
+
+    // DIRECT_LOAN_GIVEN
+    rerender(
+      <PaymentModal
+        installment={pendingInst}
+        obligation={{
+          ...lentCardObl,
+          p2pMetadata: { ...lentCardObl.p2pMetadata!, role: 'DIRECT_LOAN_GIVEN' },
+        }}
+        onClose={mockClose}
+      />,
+    )
+    expect(screen.getByText('Préstamo otorgado (Por cobrar)')).toBeInTheDocument()
+
+    // Missing/unknown role fallback
+    rerender(
+      <PaymentModal
+        installment={pendingInst}
+        obligation={{
+          ...lentCardObl,
+          p2pMetadata: undefined,
+        }}
+        onClose={mockClose}
+      />,
+    )
+    expect(screen.getByText('Compromiso entre personas')).toBeInTheDocument()
+  })
+
+  it('shows overdue rollover alert, lower-than-scheduled difference, custom period range, and blocks invalid submit', () => {
+    const prevPrefs = useSettingsStore.getState().preferences
+    useSettingsStore.setState({
+      preferences: {
+        ...prevPrefs,
+        budgetPeriod: { mode: 'CUSTOM_DAY', startDay: 10 },
+      },
+    })
+
+    const markPaidSpy = vi.spyOn(usePaymentsStore.getState(), 'markPaid')
+
+    const rolloverInst: Installment = {
+      ...pendingInst,
+      isOverdueRollover: true,
+      originalDueDate: '2024-04-10',
+    }
+
+    const { container, rerender } = render(
+      <PaymentModal installment={rolloverInst} obligation={sampleObl} onClose={mockClose} />,
+    )
+
+    expect(screen.getByText('Cuota no pagada en plazo original')).toBeInTheDocument()
+    expect(screen.getByText(/Vencimiento original: 2024-04-10/)).toBeInTheDocument()
+    // Custom period range label shown
+    expect(screen.getByText(/\(.*–.*\)/)).toBeInTheDocument()
+
+    // Lower amount than scheduled
+    const amountInput = screen.getByLabelText(/Monto Real Pagado/i)
+    fireEvent.change(amountInput, { target: { value: '80000' } })
+    expect(screen.getByText(/menor al programado/i)).toBeInTheDocument()
+
+    // Zero amount blocks submit
+    fireEvent.change(amountInput, { target: { value: '0' } })
+    const form = container.querySelector('form')!
+    fireEvent.submit(form)
+    expect(markPaidSpy).not.toHaveBeenCalled()
+
+    // Rollover without originalDueDate falls back to dueDate
+    rerender(
+      <PaymentModal
+        installment={{ ...pendingInst, isOverdueRollover: true, originalDueDate: undefined }}
+        obligation={sampleObl}
+        onClose={mockClose}
+      />,
+    )
+    expect(screen.getByText(/Vencimiento original: 2024-05-10/)).toBeInTheDocument()
+
+    useSettingsStore.setState({ preferences: prevPrefs })
   })
 })

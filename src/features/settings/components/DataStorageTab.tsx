@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/authSlice'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
+import { useAccountsStore } from '@/features/accounts/store/accountsSlice'
 import { useSettingsStore } from '../store/settingsSlice'
 import { DriveClient } from '@/shared/services/driveClient'
 import { StorageStatsCard } from './StorageStatsCard'
@@ -17,6 +18,11 @@ export const DataStorageTab: React.FC = () => {
   const { obligations, categories, installments, contacts } = useObligationsStore()
   const { incomes } = useIncomeStore()
   const { accounts, purchases } = useCreditCardStore()
+  const {
+    accounts: financialAccounts,
+    goals: savingsGoals,
+    transfers: patrimonialTransfers,
+  } = useAccountsStore()
   const { preferences } = useSettingsStore()
 
   const [metrics, setMetrics] = useState<DriveStorageMetrics | null>(null)
@@ -70,6 +76,11 @@ export const DataStorageTab: React.FC = () => {
           contacts,
           incomes,
           creditCards: { accounts, purchases },
+          accounts: {
+            accounts: financialAccounts,
+            goals: savingsGoals,
+            transfers: patrimonialTransfers,
+          },
           preferences,
         },
         metrics?.schemaVersion ?? CURRENT_SCHEMA_VERSION,

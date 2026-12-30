@@ -135,4 +135,65 @@ describe('UserMenuDropdown Component', () => {
     render(<UserMenuDropdown />)
     expect(screen.getByText('MP')).toBeInTheDocument()
   })
+
+  it('handles single-word name, email-only, and null user fallbacks', () => {
+    useAuthStore.setState({
+      user: {
+        sub: 'user-single',
+        email: 'solo@chauchera.cl',
+        name: 'Gabriel',
+      },
+    })
+    const { rerender } = render(<UserMenuDropdown />)
+    expect(screen.getByText('GA')).toBeInTheDocument()
+
+    useAuthStore.setState({
+      user: {
+        sub: 'user-email-only',
+        email: 'correo@chauchera.cl',
+        name: '',
+      },
+    })
+    rerender(<UserMenuDropdown />)
+    expect(screen.getByText('CO')).toBeInTheDocument()
+
+    useAuthStore.setState({
+      user: null,
+      isUnlocked: false,
+    })
+    rerender(<UserMenuDropdown />)
+    expect(screen.getByText('TC')).toBeInTheDocument()
+    expect(screen.getByText('Usuario')).toBeInTheDocument()
+
+    const triggerBtn = screen.getByRole('button', { name: /Menú de usuario: Mi cuenta/i })
+    fireEvent.click(triggerBtn)
+    expect(screen.getByText('Usuario de Tu Chauchera')).toBeInTheDocument()
+    expect(screen.getByText('Sin correo')).toBeInTheDocument()
+    expect(screen.getByText('Bóveda Bloqueada')).toBeInTheDocument()
+  })
+
+  it('closes dropdown cleanly when optional callbacks are omitted or on touch outside', () => {
+    render(
+      <div>
+        <div data-testid="outside-touch">Outside</div>
+        <UserMenuDropdown />
+      </div>,
+    )
+
+    const triggerBtn = screen.getByRole('button', { name: /Menú de usuario: Gabriel Cruz/i })
+    fireEvent.click(triggerBtn)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Configuración/i }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.click(triggerBtn)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Ayuda & Soporte/i }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.click(triggerBtn)
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+
+    fireEvent.touchStart(screen.getByTestId('outside-touch'))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
 })

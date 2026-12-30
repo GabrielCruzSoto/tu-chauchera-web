@@ -18,7 +18,11 @@ import type {
 } from '@/shared/types/domain'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
-import { calculateInstallmentPeriods } from '@/features/credit-cards/utils/cycleCalculators'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
+import {
+  buildCreditCardInstallmentSchedule,
+  resolveEffectiveMaintenanceFeeCents,
+} from '@/features/credit-cards/utils/cycleCalculators'
 import { isP2PReceivable } from '@/features/obligations/utils/p2pRoles'
 import {
   type MatrixCellStatus,
@@ -26,9 +30,18 @@ import {
   getCreditCardStatusForMatrix,
   resolveCellStatus,
 } from '../utils/matrixStatusStyles'
-import { getLocalISODate, getLocalPeriod, generateLocalPeriodsRange } from '@/shared/utils/date'
+import { addMonthsToPeriod, getLocalISODate, generateLocalPeriodsRange } from '@/shared/utils/date'
+import {
+  getCurrentBudgetPeriod,
+  isCustomBudgetPeriod,
+  resolveCreditCardBudgetPeriod,
+  resolveDueDateInPeriod,
+  resolvePeriodForDate,
+} from '@/shared/utils/budgetPeriod'
+import type { BudgetPeriodConfig } from '@/shared/types/settings'
 
 export { type MatrixCellStatus }
+export type CreditCardGroupingMode = 'payment_method' | 'consumption_category'
 export const CREDIT_CARDS_CATEGORY_ID: UUID = 'system-credit-cards'
 
 export interface MatrixSubcategory {
@@ -75,7 +88,9 @@ export interface MatrixData {
   periods: Period[]
   cells: Record<UUID, Record<Period, number>> // categoryId -> period -> amountCents
   categoryCellStatuses: Record<UUID, Record<Period, MatrixCellStatus | undefined>>
-  columnTotals: Record<Period, number> // period -> sum(amountCents)
+  columnTotals: Record<Period, number> // period -> sum(amountCents) (all rows including passthrough)
+  personalColumnTotals: Record<Period, number> // period -> own outflow only (excludes third-party receivables)
+  receivableColumnTotals: Record<Period, number> // period -> third-party passthrough receivables only
   rowTotals: Record<UUID, number> // categoryId -> sum(amountCents)
   grandTotal: number
   subcategoriesByCategory: Record<UUID, MatrixSubcategory[]>
@@ -109,9 +124,11 @@ export function computeFinancialMatrix(
   creditCardPurchasesMap: Record<UUID, CreditCardPurchase> = {},
   referenceDate: Date = new Date(),
   contactsMap: Record<UUID, ThirdPartyContact> = {},
+  budgetPeriod?: BudgetPeriodConfig,
+  creditCardGroupingMode: CreditCardGroupingMode = 'payment_method',
 ): MatrixData {
   const todayStr = getLocalISODate(referenceDate)
-  const currentPeriod = getLocalPeriod(referenceDate)
+  const currentPeriod = getCurrentBudgetPeriod(referenceDate, budgetPeriod)
   const categoriesList = [...Object.values(categoriesMap)]
 
   // If there are credit card accounts or purchases, append the virtual system category "Tarjetas de Crédito"
@@ -130,6 +147,8 @@ export function computeFinancialMatrix(
 
   const cells: Record<UUID, Record<Period, number>> = {}
   const columnTotals: Record<Period, number> = {}
+  const personalColumnTotals: Record<Period, number> = {}
+  const receivableColumnTotals: Record<Period, number> = {}
   const rowTotals: Record<UUID, number> = {}
   const subcatMap: Record<UUID, Record<string, MatrixSubcategory>> = {}
   const subcategoriesByCategory: Record<UUID, MatrixSubcategory[]> = {}
@@ -149,6 +168,8 @@ export function computeFinancialMatrix(
   // Initialize data structures
   for (const period of periods) {
     columnTotals[period] = 0
+    personalColumnTotals[period] = 0
+    receivableColumnTotals[period] = 0
     periodTypeTotals[period] = { expense: 0, debt: 0, p2p: 0 }
   }
 
@@ -237,7 +258,9 @@ export function computeFinancialMatrix(
 
     const catId = obl.categoryId
     const targetPeriod =
-      inst.status === 'PAID' && inst.period ? inst.period : inst.dueDate.slice(0, 7)
+      inst.status === 'PAID' && inst.period
+        ? inst.period
+        : resolvePeriodForDate(inst.dueDate, budgetPeriod)
     materializedObligationPeriods.add(`${obl.id}::${targetPeriod}`)
 
     if (periods.includes(targetPeriod)) {
@@ -256,16 +279,24 @@ export function computeFinancialMatrix(
       const oblType = obl.type ?? 'DEBT'
       if (oblType === 'EXPENSE') {
         periodTypeTotals[targetPeriod]!.expense += inst.amountCents
+        personalColumnTotals[targetPeriod] =
+          (personalColumnTotals[targetPeriod] ?? 0) + inst.amountCents
         totalPersonalExpenses += inst.amountCents
       } else if (oblType === 'DEBT') {
         periodTypeTotals[targetPeriod]!.debt += inst.amountCents
+        personalColumnTotals[targetPeriod] =
+          (personalColumnTotals[targetPeriod] ?? 0) + inst.amountCents
         totalPersonalExpenses += inst.amountCents
       } else if (oblType === 'P2P_DEBT') {
         periodTypeTotals[targetPeriod]!.p2p += inst.amountCents
         if (isP2PReceivable(obl.p2pMetadata?.role)) {
+          receivableColumnTotals[targetPeriod] =
+            (receivableColumnTotals[targetPeriod] ?? 0) + inst.amountCents
           totalThirdPartyReceivables += inst.amountCents
         } else {
           totalThirdPartyPayables += inst.amountCents
+          personalColumnTotals[targetPeriod] =
+            (personalColumnTotals[targetPeriod] ?? 0) + inst.amountCents
           totalPersonalExpenses += inst.amountCents
         }
       }
@@ -334,7 +365,7 @@ export function computeFinancialMatrix(
   for (const obl of Object.values(obligationsMap)) {
     if (obl.status === 'DELETED' || !obl.isRecurringIndefinite) continue
     const catId = obl.categoryId
-    const oblStartPeriod = obl.startDate.slice(0, 7)
+    const oblStartPeriod = resolvePeriodForDate(obl.startDate, budgetPeriod)
 
     for (const targetPeriod of periods) {
       if (targetPeriod < oblStartPeriod) continue
@@ -349,6 +380,7 @@ export function computeFinancialMatrix(
 
       cells[catId]![targetPeriod] = (cells[catId]![targetPeriod] ?? 0) + amountCents
       columnTotals[targetPeriod] = (columnTotals[targetPeriod] ?? 0) + amountCents
+      personalColumnTotals[targetPeriod] = (personalColumnTotals[targetPeriod] ?? 0) + amountCents
       rowTotals[catId] = (rowTotals[catId] ?? 0) + amountCents
       grandTotal += amountCents
 
@@ -363,8 +395,7 @@ export function computeFinancialMatrix(
         existingSubcat.total += amountCents
       }
 
-      const dueDayPadded = (obl.dueDay || 1).toString().padStart(2, '0')
-      const virtualDueDate = `${targetPeriod}-${dueDayPadded}`
+      const virtualDueDate = resolveDueDateInPeriod(targetPeriod, obl.dueDay || 1, budgetPeriod)
       let virtualStatus: MatrixCellStatus = 'SCHEDULED'
       if (targetPeriod < currentPeriod || virtualDueDate < todayStr) {
         virtualStatus = 'OVERDUE'
@@ -412,67 +443,94 @@ export function computeFinancialMatrix(
       }
     }
 
+    // Track total billed purchases per (accountId, billingPeriod) to compute exact maintenance fee waiver
+    const accountBillingTotals = new Map<string, number>()
+
     for (const purchase of Object.values(creditCardPurchasesMap)) {
+      if (purchase.currency === 'USD' && purchase.totalAmountCents === 0) continue
+
       const cardAccount = creditCardAccountsMap[purchase.accountId]
       const cardName = cardAccount
         ? `${cardAccount.institution} - ${cardAccount.accountName}`
         : 'Tarjeta de Crédito'
-      const cardSubcatKey = purchase.accountId || 'unknown-card'
-      const totalInstallments = purchase.totalInstallments || 1
-      const installmentAmount = Math.round(purchase.totalAmountCents / totalInstallments)
-      const purchasePeriods = calculateInstallmentPeriods(
-        purchase.firstInstallmentPeriod,
-        totalInstallments,
-      )
+      const schedule = buildCreditCardInstallmentSchedule(purchase)
       const isThirdParty = purchase.payerType === 'TERCERO'
       const thirdPartyName = purchase.thirdPartyReceivable?.thirdPartyName ?? 'Tercero'
 
-      subcatMap[cardCatId] ??= {}
+      const useRealCategory =
+        creditCardGroupingMode === 'consumption_category' &&
+        Boolean(purchase.categoryId && categoriesMap[purchase.categoryId])
+      const targetCatId = useRealCategory ? purchase.categoryId! : cardCatId
+      const targetCatMeta = useRealCategory ? categoriesMap[targetCatId]! : null
+      const targetSubcatKey = useRealCategory
+        ? `cc-purchase-${purchase.id}`
+        : purchase.accountId || 'unknown-card'
+      const targetSubcatName = useRealCategory
+        ? `${cardAccount ? cardAccount.accountName : 'Tarjeta'} · ${purchase.description}`
+        : cardName
 
-      if (!subcatMap[cardCatId]![cardSubcatKey]) {
+      subcatMap[targetCatId] ??= {}
+
+      if (!subcatMap[targetCatId]![targetSubcatKey]) {
         const cellsRecord: Record<Period, number> = {}
         for (const p of periods) cellsRecord[p] = 0
-        subcatMap[cardCatId]![cardSubcatKey] = {
-          id: `${cardCatId}-${cardSubcatKey}`,
-          name: cardName,
-          categoryId: cardCatId,
-          categoryName: 'Tarjetas de Crédito',
-          categoryColor: 'indigo',
+        subcatMap[targetCatId]![targetSubcatKey] = {
+          id: `${targetCatId}-${targetSubcatKey}`,
+          name: targetSubcatName,
+          categoryId: targetCatId,
+          categoryName: targetCatMeta?.name ?? 'Tarjetas de Crédito',
+          categoryColor: targetCatMeta?.color ?? 'indigo',
           cells: cellsRecord,
           total: 0,
           type: 'DEBT',
+          purchaseId: useRealCategory ? purchase.id : undefined,
           cardAccountId: purchase.accountId,
           cardIssuer: cardAccount?.institution,
-          productDescription: cardAccount?.accountName,
+          productDescription: useRealCategory ? purchase.description : cardAccount?.accountName,
         }
       }
 
-      const existingSubcat = subcatMap[cardCatId]![cardSubcatKey]!
+      const existingSubcat = subcatMap[targetCatId]![targetSubcatKey]!
 
-      purchasePeriods.forEach(targetPeriod => {
+      schedule.forEach(({ period: billingPeriod, amountCents: installmentAmount }) => {
+        const billingKey = `${purchase.accountId}::${billingPeriod}`
+        accountBillingTotals.set(
+          billingKey,
+          (accountBillingTotals.get(billingKey) ?? 0) + installmentAmount,
+        )
+
+        const targetPeriod = resolveCreditCardBudgetPeriod(
+          billingPeriod,
+          cardAccount?.dueDay ?? 5,
+          budgetPeriod,
+        )
         if (periods.includes(targetPeriod)) {
-          if (!cells[cardCatId]) {
-            cells[cardCatId] = {}
-            for (const p of periods) cells[cardCatId]![p] = 0
-            rowTotals[cardCatId] = 0
+          if (!cells[targetCatId]) {
+            cells[targetCatId] = {}
+            for (const p of periods) cells[targetCatId]![p] = 0
+            rowTotals[targetCatId] = 0
           }
 
-          cells[cardCatId]![targetPeriod] =
-            (cells[cardCatId]![targetPeriod] ?? 0) + installmentAmount
+          cells[targetCatId]![targetPeriod] =
+            (cells[targetCatId]![targetPeriod] ?? 0) + installmentAmount
           columnTotals[targetPeriod] = (columnTotals[targetPeriod] ?? 0) + installmentAmount
-          rowTotals[cardCatId] = (rowTotals[cardCatId] ?? 0) + installmentAmount
+          rowTotals[targetCatId] = (rowTotals[targetCatId] ?? 0) + installmentAmount
           grandTotal += installmentAmount
 
           // Type-based sums
           if (isThirdParty) {
             periodTypeTotals[targetPeriod]!.p2p += installmentAmount
+            receivableColumnTotals[targetPeriod] =
+              (receivableColumnTotals[targetPeriod] ?? 0) + installmentAmount
             totalThirdPartyReceivables += installmentAmount
           } else {
             periodTypeTotals[targetPeriod]!.debt += installmentAmount
+            personalColumnTotals[targetPeriod] =
+              (personalColumnTotals[targetPeriod] ?? 0) + installmentAmount
             totalPersonalExpenses += installmentAmount
           }
 
-          // Subcategory accumulation (grouped per card account)
+          // Subcategory accumulation
           existingSubcat.cells[targetPeriod] =
             (existingSubcat.cells[targetPeriod] ?? 0) + installmentAmount
           existingSubcat.total += installmentAmount
@@ -483,10 +541,11 @@ export function computeFinancialMatrix(
             todayStr,
             currentPeriod,
             purchase,
+            billingPeriod,
           )
-          catStatusesMap[cardCatId] ??= {}
-          catStatusesMap[cardCatId]![targetPeriod] ??= []
-          catStatusesMap[cardCatId]![targetPeriod]!.push(cardStatus)
+          catStatusesMap[targetCatId] ??= {}
+          catStatusesMap[targetCatId]![targetPeriod] ??= []
+          catStatusesMap[targetCatId]![targetPeriod]!.push(cardStatus)
 
           subcatStatusesMap[existingSubcat.id] ??= {}
           subcatStatusesMap[existingSubcat.id]![targetPeriod] ??= []
@@ -504,7 +563,7 @@ export function computeFinancialMatrix(
                 role: 'LENT_MY_CARD',
                 cardIssuer: cardAccount?.institution,
                 productDescription: purchase.description,
-                categoryName: 'Tarjetas de Crédito',
+                categoryName: targetCatMeta?.name ?? 'Tarjetas de Crédito',
                 cells: cellsRecord,
                 total: 0,
                 purchaseId: purchase.id,
@@ -519,6 +578,66 @@ export function computeFinancialMatrix(
           }
         }
       })
+    }
+
+    // Add effective monthly maintenance fee per credit card account & statement period
+    // matching buildPaymentCalendar.ts to the exact peso.
+    for (const account of Object.values(creditCardAccountsMap)) {
+      const dueDay = account.dueDay || 5
+      const cardSubcat = subcatMap[cardCatId]?.[account.id]
+
+      for (const targetPeriod of periods) {
+        const candidateBillingPeriods = isCustomBudgetPeriod(budgetPeriod)
+          ? [targetPeriod, addMonthsToPeriod(targetPeriod, 1)]
+          : [targetPeriod]
+
+        for (const billingPeriod of candidateBillingPeriods) {
+          if (resolveCreditCardBudgetPeriod(billingPeriod, dueDay, budgetPeriod) !== targetPeriod) {
+            continue
+          }
+          const periodPurchasesTotal =
+            accountBillingTotals.get(`${account.id}::${billingPeriod}`) ?? 0
+          const feeCents = resolveEffectiveMaintenanceFeeCents(account, periodPurchasesTotal)
+          if (feeCents <= 0) continue
+
+          if (!cells[cardCatId]) {
+            cells[cardCatId] = {}
+            for (const p of periods) cells[cardCatId]![p] = 0
+            rowTotals[cardCatId] = 0
+          }
+
+          cells[cardCatId]![targetPeriod] = (cells[cardCatId]![targetPeriod] ?? 0) + feeCents
+          columnTotals[targetPeriod] = (columnTotals[targetPeriod] ?? 0) + feeCents
+          personalColumnTotals[targetPeriod] = (personalColumnTotals[targetPeriod] ?? 0) + feeCents
+          rowTotals[cardCatId] = (rowTotals[cardCatId] ?? 0) + feeCents
+          grandTotal += feeCents
+          periodTypeTotals[targetPeriod]!.debt += feeCents
+          totalPersonalExpenses += feeCents
+
+          if (cardSubcat) {
+            cardSubcat.cells[targetPeriod] = (cardSubcat.cells[targetPeriod] ?? 0) + feeCents
+            cardSubcat.total += feeCents
+          }
+
+          const feeStatus = getCreditCardStatusForMatrix(
+            account,
+            targetPeriod,
+            todayStr,
+            currentPeriod,
+            undefined,
+            billingPeriod,
+          )
+          catStatusesMap[cardCatId] ??= {}
+          catStatusesMap[cardCatId]![targetPeriod] ??= []
+          catStatusesMap[cardCatId]![targetPeriod]!.push(feeStatus)
+
+          if (cardSubcat) {
+            subcatStatusesMap[cardSubcat.id] ??= {}
+            subcatStatusesMap[cardSubcat.id]![targetPeriod] ??= []
+            subcatStatusesMap[cardSubcat.id]![targetPeriod]!.push(feeStatus)
+          }
+        }
+      }
     }
   }
 
@@ -564,6 +683,8 @@ export function computeFinancialMatrix(
     cells,
     categoryCellStatuses,
     columnTotals,
+    personalColumnTotals,
+    receivableColumnTotals,
     rowTotals,
     grandTotal,
     subcategoriesByCategory,
@@ -575,9 +696,14 @@ export function computeFinancialMatrix(
   }
 }
 
-export function useMatrixComputation(startDate: Date = new Date(), monthsCount = 6): MatrixData {
+export function useMatrixComputation(
+  startDate: Date = new Date(),
+  monthsCount = 6,
+  creditCardGroupingMode: CreditCardGroupingMode = 'payment_method',
+): MatrixData {
   const { categories, obligations, installments, contacts } = useObligationsStore()
   const { accounts: creditCardAccounts, purchases: creditCardPurchases } = useCreditCardStore()
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
 
   const periods = useMemo(
     () => generatePeriodsRange(startDate, monthsCount),
@@ -595,6 +721,8 @@ export function useMatrixComputation(startDate: Date = new Date(), monthsCount =
         creditCardPurchases,
         new Date(),
         contacts,
+        budgetPeriod,
+        creditCardGroupingMode,
       ),
     [
       categories,
@@ -604,6 +732,8 @@ export function useMatrixComputation(startDate: Date = new Date(), monthsCount =
       creditCardAccounts,
       creditCardPurchases,
       contacts,
+      budgetPeriod,
+      creditCardGroupingMode,
     ],
   )
 }

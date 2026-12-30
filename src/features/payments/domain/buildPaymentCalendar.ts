@@ -7,8 +7,20 @@ import type {
   Period,
   UUID,
 } from '@/shared/types/domain'
-import { calculateInstallmentPeriods } from '@/features/credit-cards/utils/cycleCalculators'
+import {
+  buildCreditCardInstallmentSchedule,
+  resolveEffectiveMaintenanceFeeCents,
+} from '@/features/credit-cards/utils/cycleCalculators'
+import { isP2PReceivable } from '@/features/obligations/utils/p2pRoles'
 import { toMoney } from '@/shared/types/money'
+import { addMonthsToPeriod } from '@/shared/utils/date'
+import {
+  isCustomBudgetPeriod,
+  resolveCreditCardBudgetPeriod,
+  resolveDueDateInPeriod,
+  resolvePeriodForDate,
+} from '@/shared/utils/budgetPeriod'
+import type { BudgetPeriodConfig } from '@/shared/types/settings'
 import type { PaymentItem } from './types'
 
 export interface CalendarSources {
@@ -28,6 +40,7 @@ export interface CalendarSources {
 export function buildPaymentCalendar(
   sources: CalendarSources,
   targetPeriod: Period,
+  budgetPeriod?: BudgetPeriodConfig,
 ): PaymentItem[] {
   const {
     obligations,
@@ -44,8 +57,11 @@ export function buildPaymentCalendar(
   for (const installment of Object.values(installments)) {
     if (installment.status === 'DELETED') continue
 
-    // Determine period: either explicitly assigned or derived from dueDate
-    const instPeriod = installment.period ?? (installment.dueDate?.slice(0, 7) || '')
+    // Determine period: paid installments keep their stored period; pending resolve from dueDate
+    const instPeriod =
+      installment.status === 'PAID' && installment.period
+        ? installment.period
+        : resolvePeriodForDate(installment.dueDate || '', budgetPeriod)
     if (instPeriod !== targetPeriod) continue
 
     const obligation = obligations[installment.obligationId]
@@ -54,8 +70,10 @@ export function buildPaymentCalendar(
     materializedObligations.add(obligation.id)
 
     const category = categories[obligation.categoryId]
-    const dueDay = parseInt(installment.dueDate.slice(8, 10), 10) || obligation.dueDay || 1
-    const isDebt = obligation.type === 'DEBT' || obligation.type === 'P2P_DEBT'
+    const dueDay = Number.parseInt(installment.dueDate.slice(8, 10), 10) || obligation.dueDay || 1
+    const isReceivable =
+      obligation.type === 'P2P_DEBT' && isP2PReceivable(obligation.p2pMetadata?.role)
+    const isDebt = !isReceivable && (obligation.type === 'DEBT' || obligation.type === 'P2P_DEBT')
 
     const isPaid = installment.status === 'PAID'
     const subtitle = obligation.detail !== obligation.subcategory ? obligation.detail : undefined
@@ -75,6 +93,7 @@ export function buildPaymentCalendar(
       ...(category?.name !== undefined ? { categoryName: category.name } : {}),
       ...(category?.color !== undefined ? { categoryColor: category.color } : {}),
       isDebt,
+      ...(isReceivable ? { isThirdPartyReceivable: true } : {}),
     })
   }
 
@@ -83,14 +102,16 @@ export function buildPaymentCalendar(
     if (obligation.status === 'DELETED' || !obligation.isRecurringIndefinite) continue
     if (materializedObligations.has(obligation.id)) continue
 
-    const oblStartPeriod = obligation.startDate.slice(0, 7)
+    const oblStartPeriod = resolvePeriodForDate(obligation.startDate, budgetPeriod)
     if (targetPeriod < oblStartPeriod) continue
 
     const category = categories[obligation.categoryId]
-    const dueDay = obligation.dueDay || 1
-    const paddedDay = dueDay.toString().padStart(2, '0')
-    const dueDate = `${targetPeriod}-${paddedDay}`
-    const isDebt = obligation.type === 'DEBT' || obligation.type === 'P2P_DEBT'
+    const rawDueDay = obligation.dueDay || 1
+    const dueDate = resolveDueDateInPeriod(targetPeriod, rawDueDay, budgetPeriod)
+    const dueDay = Number.parseInt(dueDate.slice(8, 10), 10) || rawDueDay
+    const isReceivable =
+      obligation.type === 'P2P_DEBT' && isP2PReceivable(obligation.p2pMetadata?.role)
+    const isDebt = !isReceivable && (obligation.type === 'DEBT' || obligation.type === 'P2P_DEBT')
     const subtitle = obligation.detail !== obligation.subcategory ? obligation.detail : undefined
 
     items.push({
@@ -107,58 +128,97 @@ export function buildPaymentCalendar(
       ...(category?.name !== undefined ? { categoryName: category.name } : {}),
       ...(category?.color !== undefined ? { categoryColor: category.color } : {}),
       isDebt,
+      ...(isReceivable ? { isThirdPartyReceivable: true } : {}),
     })
   }
 
   // 2. Process Credit Cards
+  const candidateBillingPeriods = isCustomBudgetPeriod(budgetPeriod)
+    ? [targetPeriod, addMonthsToPeriod(targetPeriod, 1)]
+    : [targetPeriod]
+
   for (const account of Object.values(creditCardAccounts)) {
-    let accountTotalDueCents = 0
+    const dueDay = account.dueDay || 5
 
-    // Sum installments belonging to this period
-    for (const purchase of Object.values(creditCardPurchases)) {
-      if (purchase.accountId !== account.id) continue
-
-      const periods = calculateInstallmentPeriods(
-        purchase.firstInstallmentPeriod,
-        purchase.totalInstallments,
-      )
-      if (periods.includes(targetPeriod)) {
-        const monthlyInstallment = Math.round(
-          purchase.totalAmountCents / purchase.totalInstallments,
-        )
-        accountTotalDueCents += monthlyInstallment
+    for (const billingPeriod of candidateBillingPeriods) {
+      if (resolveCreditCardBudgetPeriod(billingPeriod, dueDay, budgetPeriod) !== targetPeriod) {
+        continue
       }
-    }
 
-    // Add monthly maintenance fee if configured
-    if (account.monthlyMaintenanceFeeCents && account.monthlyMaintenanceFeeCents > 0) {
-      accountTotalDueCents += account.monthlyMaintenanceFeeCents
-    }
+      let ownCardPurchasesCents = 0
+      let thirdPartyCardPurchasesCents = 0
 
-    if (accountTotalDueCents > 0) {
-      const dueDay = account.dueDay || 5
-      const paddedDay = dueDay.toString().padStart(2, '0')
-      const dueDate = `${targetPeriod}-${paddedDay}`
-      const isPaid = account.paidPeriods?.includes(targetPeriod) ?? false
+      // Sum exact integer installments belonging to this bank billing period, separating PROPIO vs TERCERO
+      for (const purchase of Object.values(creditCardPurchases)) {
+        if (purchase.accountId !== account.id) continue
+        if (purchase.currency === 'USD' && purchase.totalAmountCents === 0) continue
 
-      items.push({
-        id: `cc-${account.id}-${targetPeriod}`,
-        title: `${account.institution} (${account.accountName})`,
-        subtitle: 'Estado de cuenta tarjeta de crédito',
-        amountCents: toMoney(accountTotalDueCents),
-        dueDate,
-        dueDay,
-        period: targetPeriod,
-        sourceType: 'CREDIT_CARD',
-        sourceId: account.id,
-        isPaid,
-        categoryName: 'Tarjeta de Crédito',
-        categoryColor: 'bg-purple-500',
-        isDebt: true,
-      })
+        const schedule = buildCreditCardInstallmentSchedule(purchase)
+        const entry = schedule.find(s => s.period === billingPeriod)
+        if (!entry) continue
+
+        if (purchase.payerType === 'TERCERO') {
+          thirdPartyCardPurchasesCents += entry.amountCents
+        } else {
+          ownCardPurchasesCents += entry.amountCents
+        }
+      }
+
+      const maintenanceFeeCents = resolveEffectiveMaintenanceFeeCents(
+        account,
+        ownCardPurchasesCents + thirdPartyCardPurchasesCents,
+      )
+      const ownCardTotalDueCents = ownCardPurchasesCents + maintenanceFeeCents
+
+      if (ownCardTotalDueCents > 0 || thirdPartyCardPurchasesCents > 0) {
+        const year = Number.parseInt(billingPeriod.slice(0, 4), 10)
+        const month = Number.parseInt(billingPeriod.slice(5, 7), 10)
+        const maxDay =
+          !Number.isNaN(year) && !Number.isNaN(month) ? new Date(year, month, 0).getDate() : 28
+        const clampedDueDay = Math.min(Math.max(1, dueDay), maxDay)
+        const dueDate = `${billingPeriod}-${String(clampedDueDay).padStart(2, '0')}`
+        const isPaid = account.paidPeriods?.includes(billingPeriod) ?? false
+
+        if (ownCardTotalDueCents > 0) {
+          items.push({
+            id: `cc-${account.id}-${billingPeriod}`,
+            title: `${account.institution} (${account.accountName})`,
+            subtitle: 'Estado de cuenta tarjeta de crédito',
+            amountCents: toMoney(ownCardTotalDueCents),
+            dueDate,
+            dueDay: clampedDueDay,
+            period: targetPeriod,
+            sourceType: 'CREDIT_CARD',
+            sourceId: account.id,
+            isPaid,
+            categoryName: 'Tarjeta de Crédito',
+            categoryColor: 'bg-purple-500',
+            isDebt: true,
+          })
+        }
+
+        if (thirdPartyCardPurchasesCents > 0) {
+          items.push({
+            id: `cc-third-party-${account.id}-${billingPeriod}`,
+            title: `${account.institution} (${account.accountName}) — Terceros`,
+            subtitle: 'Flujo de terceros / Por cobrar',
+            amountCents: toMoney(thirdPartyCardPurchasesCents),
+            dueDate,
+            dueDay: clampedDueDay,
+            period: targetPeriod,
+            sourceType: 'CREDIT_CARD',
+            sourceId: account.id,
+            isPaid,
+            categoryName: 'Flujo de Terceros',
+            categoryColor: 'bg-amber-500',
+            isDebt: false,
+            isThirdPartyReceivable: true,
+          })
+        }
+      }
     }
   }
 
-  // Sort by due day ascending
-  return items.sort((a, b) => a.dueDay - b.dueDay)
+  // Sort chronologically by full dueDate (handles cross-month custom periods properly)
+  return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }

@@ -23,6 +23,7 @@ export interface PaymentItem {
   categoryName?: string
   categoryColor?: string
   isDebt: boolean
+  isThirdPartyReceivable?: boolean | undefined
 }
 
 export interface PaymentWindow {
@@ -41,12 +42,18 @@ export type FinancialBurdenLevel = 'HEALTHY' | 'CAUTION' | 'CRITICAL'
 
 export interface FinancialHealthMetrics {
   totalMonthlyIncomeCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
+  structuralMonthlyIncomeCents: Money // FIXED + REAL incomes only
+  extraordinaryMonthlyIncomeCents: Money // VARIABLE or ESTIMATED incomes
   totalDebtInstallmentsCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
   totalRecurringExpensesCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
+  totalThirdPartyReceivablesCents: Money // Passthrough receivables excluded from DTI and personal outflows
   totalCommittedCents: Money // All fixed monthly commitments (Debts + Expenses) in integer CLP pesos (misnomer *Cents kept for schema compatibility)
   freeDisposableCents: Money // Income - totalCommittedCents in integer CLP pesos (misnomer *Cents kept for schema compatibility)
   financialBurdenPercentage: number // (totalDebtInstallmentsCents / totalMonthlyIncomeCents) * 100
   burdenLevel: FinancialBurdenLevel // HEALTHY (<30%), CAUTION (30-35%), CRITICAL (>35%)
+  structuralBurdenPercentage: number | null // (totalDebtInstallmentsCents / structuralMonthlyIncomeCents) * 100
+  structuralBurdenLevel: FinancialBurdenLevel
+  isStructuralAlert: boolean
 }
 
 export type DebtPayoffStrategy = 'AVALANCHE' | 'SNOWBALL'

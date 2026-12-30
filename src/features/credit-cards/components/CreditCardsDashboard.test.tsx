@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
 import { CreditCardsDashboard } from './CreditCardsDashboard'
@@ -177,5 +177,111 @@ describe('CreditCardsDashboard', () => {
     expect(screen.getByText(/Límite Excedido por:/i)).toBeInTheDocument()
     expect(screen.getByText(/\+?\$150\.000/i)).toBeInTheDocument()
     expect(screen.getByText(/\(130%\)/i)).toBeInTheDocument()
+  })
+
+  it('opens and closes Import, New Card, and New Purchase modals and switches tabs back', () => {
+    render(<CreditCardsDashboard />)
+
+    // Switch to Third Party tab and back to Cards tab
+    fireEvent.click(screen.getByRole('tab', { name: /Compras de Terceros/i }))
+    expect(screen.getByText(/Compras de Terceros y Cobranzas Pendientes/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Mis Tarjetas y Plásticos/i }))
+    expect(screen.getByText(/No tienes tarjetas de crédito configuradas/i)).toBeInTheDocument()
+
+    // Open and close StatementImportModal
+    fireEvent.click(screen.getByRole('button', { name: /Importar Cartola/i }))
+    expect(screen.getByText(/Importador de Estado de Cuenta/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar importador de estado de cuenta/i }))
+    expect(screen.queryByText(/Importador de Estado de Cuenta/i)).not.toBeInTheDocument()
+
+    // Open and close CreditCardAccountModal
+    fireEvent.click(screen.getByRole('button', { name: /\+ Nueva Tarjeta/i }))
+    expect(screen.getByText(/Nueva Tarjeta de Crédito/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar modal de tarjeta/i }))
+    expect(screen.queryByText(/Nueva Tarjeta de Crédito/i)).not.toBeInTheDocument()
+
+    // Open and close CreditCardPurchaseModal
+    fireEvent.click(screen.getByRole('button', { name: /\+ Cargar Compra/i }))
+    expect(screen.getByText(/Cargar Compra con Tarjeta/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar modal de carga de compra/i }))
+    expect(screen.queryByText(/Cargar Compra con Tarjeta/i)).not.toBeInTheDocument()
+  })
+
+  it('handles deleting a card (cancel and confirm) and zero credit limit display', () => {
+    const store = useCreditCardStore.getState()
+    store.addAccount({
+      institution: 'Tenpo',
+      accountName: 'Tenpo Zero',
+      creditLimitCents: 0,
+      closingDay: 20,
+      dueDay: 5,
+      primaryHolderName: 'Gabriel Cruz',
+      primaryLastFour: '0000',
+    })
+
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    render(<CreditCardsDashboard />)
+
+    expect(screen.getByText('Tenpo Zero')).toBeInTheDocument()
+    expect(screen.queryByText(/\(0%\)/i)).not.toBeInTheDocument()
+
+    // Cancel deletion
+    confirmSpy.mockReturnValueOnce(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar tarjeta Tenpo Zero' }))
+    expect(screen.getByText('Tenpo Zero')).toBeInTheDocument()
+
+    // Confirm deletion
+    confirmSpy.mockReturnValueOnce(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar tarjeta Tenpo Zero' }))
+    expect(screen.queryByText('Tenpo Zero')).not.toBeInTheDocument()
+
+    confirmSpy.mockRestore()
+  })
+
+  it('excludes paid periods from active debt and shows separate CLP/USD limits (FIN-02)', () => {
+    const store = useCreditCardStore.getState()
+    const account = store.addAccount({
+      institution: 'Banco Internacional',
+      accountName: 'Black Dual',
+      creditLimitCents: 1000000,
+      hasInternationalLimit: true,
+      internationalCreditLimitUSD: 500,
+      closingDay: 20,
+      dueDay: 5,
+      primaryHolderName: 'Gabriel Cruz',
+      primaryLastFour: '8888',
+    })
+
+    store.addPurchase({
+      accountId: account.id,
+      plasticId: account.plastics[0]!.id,
+      description: 'Compra pagada histórica',
+      purchaseDate: '2026-01-10',
+      firstInstallmentPeriod: '2026-02',
+      totalAmountCents: 2000000,
+      totalInstallments: 1,
+      payerType: 'PROPIO',
+    })
+    store.togglePeriodPaid(account.id, '2026-02')
+
+    store.addPurchase({
+      accountId: account.id,
+      plasticId: account.plastics[0]!.id,
+      description: 'Vuelo USD',
+      purchaseDate: '2026-10-10',
+      firstInstallmentPeriod: '2026-11',
+      totalAmountCents: 0,
+      currency: 'USD',
+      internationalAmountUSD: 650,
+      totalInstallments: 1,
+      payerType: 'PROPIO',
+    })
+
+    render(<CreditCardsDashboard />)
+    // National debt is 0 (2026-02 was paid), but international USD exceeds limit (650 > 500)
+    expect(screen.getByText(/Cupo Nacional \(CLP\):/i)).toBeInTheDocument()
+    expect(screen.getByText(/\(0%\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Cupo Internacional \(USD\):/i)).toBeInTheDocument()
+    expect(screen.getByText(/Límite USD Excedido por:/i)).toBeInTheDocument()
   })
 })

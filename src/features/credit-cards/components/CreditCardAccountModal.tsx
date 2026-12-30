@@ -76,6 +76,11 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
         ? String(editingAccount.monthlyMaintenanceFeeCents)
         : '',
   )
+  const [maintenanceFeeWaiverThreshold, setMaintenanceFeeWaiverThreshold] = useState(
+    editingAccount?.maintenanceFeeWaiverThresholdCents
+      ? String(editingAccount.maintenanceFeeWaiverThresholdCents)
+      : '',
+  )
   const [closingDay, setClosingDay] = useState(editingAccount?.closingDay ?? 20)
   const [dueDay, setDueDay] = useState(editingAccount?.dueDay ?? 5)
   const [primaryHolderName, setPrimaryHolderName] = useState(primaryPlastic?.holderName ?? '')
@@ -138,6 +143,11 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
             ? String(editingAccount.monthlyMaintenanceFeeCents)
             : '',
       )
+      setMaintenanceFeeWaiverThreshold(
+        editingAccount.maintenanceFeeWaiverThresholdCents
+          ? String(editingAccount.maintenanceFeeWaiverThresholdCents)
+          : '',
+      )
       setClosingDay(editingAccount.closingDay)
       setDueDay(editingAccount.dueDay)
       setPrimaryHolderName(primary?.holderName ?? '')
@@ -150,6 +160,7 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
       setInternationalLimitUSD('')
       setMaintenanceFeeCurrency('CLP')
       setMaintenanceFeeAmount('')
+      setMaintenanceFeeWaiverThreshold('')
       setClosingDay(20)
       setDueDay(5)
       setPrimaryHolderName('')
@@ -200,8 +211,8 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
   }
 
   const calculateMaintenanceFeeCents = (): number | undefined => {
-    const rawVal = parseFloat(maintenanceFeeAmount)
-    if (isNaN(rawVal) || rawVal <= 0) return undefined
+    const rawVal = Number.parseFloat(maintenanceFeeAmount)
+    if (Number.isNaN(rawVal) || rawVal <= 0) return undefined
 
     if (maintenanceFeeCurrency === 'UF') {
       if (ufObserved) {
@@ -218,7 +229,14 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
       return
 
     const feeCents = calculateMaintenanceFeeCents()
-    const feeAmountNum = maintenanceFeeAmount ? parseFloat(maintenanceFeeAmount) : undefined
+    const feeAmountNum = maintenanceFeeAmount ? Number.parseFloat(maintenanceFeeAmount) : undefined
+    const parsedWaiver = maintenanceFeeWaiverThreshold
+      ? Number.parseFloat(maintenanceFeeWaiverThreshold)
+      : undefined
+    const waiverCents =
+      parsedWaiver !== undefined && !Number.isNaN(parsedWaiver) && parsedWaiver > 0
+        ? Math.round(parsedWaiver)
+        : undefined
 
     if (editingAccount) {
       updateAccount(editingAccount.id, {
@@ -232,7 +250,8 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
             : undefined,
         monthlyMaintenanceFeeCents: feeCents,
         monthlyMaintenanceFeeCurrency: maintenanceFeeCurrency,
-        monthlyMaintenanceFeeAmount: isNaN(Number(feeAmountNum)) ? undefined : feeAmountNum,
+        monthlyMaintenanceFeeAmount: Number.isNaN(Number(feeAmountNum)) ? undefined : feeAmountNum,
+        maintenanceFeeWaiverThresholdCents: waiverCents,
         closingDay: Number(closingDay),
         dueDay: Number(dueDay),
         primaryHolderName,
@@ -250,7 +269,8 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
             : undefined,
         monthlyMaintenanceFeeCents: feeCents,
         monthlyMaintenanceFeeCurrency: maintenanceFeeCurrency,
-        monthlyMaintenanceFeeAmount: isNaN(Number(feeAmountNum)) ? undefined : feeAmountNum,
+        monthlyMaintenanceFeeAmount: Number.isNaN(Number(feeAmountNum)) ? undefined : feeAmountNum,
+        maintenanceFeeWaiverThresholdCents: waiverCents,
         closingDay: Number(closingDay),
         dueDay: Number(dueDay),
         primaryHolderName,
@@ -418,14 +438,35 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
                       ? `$${ufObserved.toLocaleString('es-CL', { minimumFractionDigits: 1 })}`
                       : 'Cargando...'}
                   </span>
-                  {ufObserved && !isNaN(parseFloat(maintenanceFeeAmount)) && (
+                  {ufObserved && !Number.isNaN(Number.parseFloat(maintenanceFeeAmount)) && (
                     <span className="text-emerald-400 font-medium">
                       ≈{' '}
                       {formatCLP(
-                        toMoney(Math.round(parseFloat(maintenanceFeeAmount) * ufObserved)),
+                        toMoney(Math.round(Number.parseFloat(maintenanceFeeAmount) * ufObserved)),
                       )}
                     </span>
                   )}
+                </div>
+              )}
+
+              {/* Optional fee waiver spending threshold */}
+              {maintenanceFeeAmount && (
+                <div className="mt-2">
+                  <label
+                    htmlFor="cc-account-waiver-threshold"
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
+                    Eximir si gasto mensual ≥ (CLP, opcional)
+                  </label>
+                  <input
+                    id="cc-account-waiver-threshold"
+                    type="number"
+                    min="0"
+                    placeholder="ej. 500000"
+                    value={maintenanceFeeWaiverThreshold}
+                    onChange={e => setMaintenanceFeeWaiverThreshold(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
               )}
             </div>
@@ -446,6 +487,7 @@ export const CreditCardAccountModal: React.FC<CreditCardAccountModalProps> = ({
                 </p>
               </div>
               <label className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] cursor-pointer">
+                <span className="sr-only">Habilitar cupo internacional</span>
                 <input
                   id="intl-toggle"
                   type="checkbox"

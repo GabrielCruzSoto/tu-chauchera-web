@@ -247,7 +247,7 @@ export class DriveClient {
     const files: DriveStorageFileInfo[] = (data.files ?? []).map(f => ({
       id: f.id,
       name: f.name,
-      sizeBytes: f.size ? parseInt(f.size, 10) : 0,
+      sizeBytes: f.size ? Number.parseInt(f.size, 10) : 0,
       modifiedTime: f.modifiedTime ?? new Date().toISOString(),
     }))
 

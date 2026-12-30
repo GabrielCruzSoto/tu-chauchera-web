@@ -76,12 +76,11 @@ export const SupportModal: React.FC<SupportModalProps> = ({
       aria-modal="true"
       aria-labelledby="support-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-7 space-y-6 text-slate-100 relative"
-        onClick={e => e.stopPropagation()}
-      >
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-7 space-y-6 text-slate-100 relative">
         {/* Sticky Header */}
         <div className="sticky top-0 z-10 -mx-5 sm:-mx-7 -mt-5 sm:-mt-7 px-5 sm:px-7 pt-5 sm:pt-7 pb-4 bg-slate-900/95 backdrop-blur-md flex items-start justify-between gap-3 border-b border-slate-800/80">
           <div className="flex items-center gap-3 min-w-0">

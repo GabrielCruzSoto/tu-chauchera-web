@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { PRIVACY_POLICY_MD } from '../content/privacyPolicyContent'
+import { parseInlineLink, tokenizeInlineMarkdown } from '../utils/inlineMarkdown'
 
 interface PrivacyPolicyPageProps {
   onBack?: (() => void) | undefined
@@ -76,7 +77,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
 
   // Renders inline formatted text: bold, code, links
   const renderInline = (text: string): React.ReactNode => {
-    const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[.*?\]\(.*?\))/g)
+    const parts = tokenizeInlineMarkdown(text)
     return parts.map((part, idx) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
@@ -95,17 +96,17 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
           </code>
         )
       }
-      const linkMatch = part.match(/^\[(.*?)\]\((.*?)\)$/)
-      if (linkMatch?.[1] && linkMatch[2]) {
+      const link = parseInlineLink(part)
+      if (link) {
         return (
           <a
             key={idx}
-            href={linkMatch[2]}
+            href={link.href}
             target="_blank"
             rel="noopener noreferrer"
             className="text-emerald-400 hover:text-emerald-300 underline underline-offset-2 transition"
           >
-            {linkMatch[1]}
+            {link.label}
           </a>
         )
       }

@@ -1,9 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import type { CreditCardAccount, CreditCardPurchase, Period } from '@/shared/types/domain'
 import { formatCLP, toMoney } from '@/shared/types/money'
-import { calculateInstallmentPeriods, offsetPeriod } from '../utils/cycleCalculators'
+import {
+  buildCreditCardInstallmentSchedule,
+  calculateInstallmentPeriods,
+  offsetPeriod,
+} from '../utils/cycleCalculators'
+import { computeCreditCardDebtSummary } from '../utils/creditCardDebt'
 import { getLocalISODate, getLocalPeriod } from '@/shared/utils/date'
 import { useCreditCardStore } from '../store/creditCardSlice'
+import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { CreditCardPurchaseModal } from './CreditCardPurchaseModal'
 
 interface CreditCardPurchasesModalProps {
@@ -25,6 +31,7 @@ export const CreditCardPurchasesModal: React.FC<CreditCardPurchasesModalProps> =
   const storeAccount = useCreditCardStore(s => (account ? s.accounts[account.id] : undefined))
   const storePurchases = useCreditCardStore(s => s.purchases)
   const isStoreLoaded = useCreditCardStore(s => s.isLoaded)
+  const categories = useObligationsStore(s => s.categories)
 
   const [editingPurchase, setEditingPurchase] = useState<CreditCardPurchase | null>(null)
   const [isNewPurchaseOpen, setIsNewPurchaseOpen] = useState(false)
@@ -87,31 +94,28 @@ export const CreditCardPurchasesModal: React.FC<CreditCardPurchasesModalProps> =
   // Formato legible para encabezado de periodo (ej. "May 26")
   const formatPeriodHeader = (period: Period) => {
     const [y, m] = period.split('-')
-    const date = new Date(parseInt(y!, 10), parseInt(m!, 10) - 1, 1)
+    const date = new Date(Number.parseInt(y!, 10), Number.parseInt(m!, 10) - 1, 1)
     const monthName = date.toLocaleString('es-CL', { month: 'short' })
     const shortYear = y?.slice(2)
     return `${monthName.toUpperCase()} '${shortYear}`
   }
 
-  // Pre-computar para cada compra sus cuotas distribuidas por periodo
+  // Pre-computar para cada compra sus cuotas distribuidas por periodo (residuo exacto en última cuota)
   const purchasesWithPeriods = useMemo(() => {
     return accountPurchases.map(purchase => {
-      const totalInstallments = purchase.totalInstallments || 1
-      const installmentAmount = Math.round(purchase.totalAmountCents / totalInstallments)
-      const purchasePeriods = calculateInstallmentPeriods(
-        purchase.firstInstallmentPeriod,
-        totalInstallments,
-      )
+      const totalInstallments = Math.max(1, Math.floor(purchase.totalInstallments || 1))
+      const schedule = buildCreditCardInstallmentSchedule(purchase)
+      const installmentAmount = schedule[0]?.amountCents ?? 0
 
       // Mapa de period -> { installmentIndex: 1-based, amountCents }
       const periodInstallmentMap = new Map<
         Period,
         { installmentNum: number; amountCents: number }
       >()
-      purchasePeriods.forEach((p, idx) => {
-        periodInstallmentMap.set(p, {
-          installmentNum: idx + 1,
-          amountCents: installmentAmount,
+      schedule.forEach(entry => {
+        periodInstallmentMap.set(entry.period, {
+          installmentNum: entry.installmentNumber,
+          amountCents: entry.amountCents,
         })
       })
 
@@ -170,8 +174,11 @@ export const CreditCardPurchasesModal: React.FC<CreditCardPurchasesModalProps> =
     }
   }
 
-  const totalSpentCents = accountPurchases.reduce((acc, p) => acc + p.totalAmountCents, 0)
-  const availableLimitCents = Math.max(0, account.creditLimitCents - totalSpentCents)
+  const totalSpentCents = accountPurchases
+    .filter(p => p.currency !== 'USD')
+    .reduce((acc, p) => acc + p.totalAmountCents, 0)
+  const debtSummary = computeCreditCardDebtSummary(currentAccount, accountPurchases)
+  const availableLimitCents = debtSummary.nationalAvailableCents
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-5">
@@ -321,8 +328,8 @@ export const CreditCardPurchasesModal: React.FC<CreditCardPurchasesModalProps> =
                 max={36}
                 value={monthsCount}
                 onChange={e => {
-                  const val = parseInt(e.target.value, 10)
-                  if (!isNaN(val) && val >= 1) {
+                  const val = Number.parseInt(e.target.value, 10)
+                  if (!Number.isNaN(val) && val >= 1) {
                     setMonthsCount(Math.min(36, val))
                   }
                 }}
@@ -535,27 +542,41 @@ export const CreditCardPurchasesModal: React.FC<CreditCardPurchasesModalProps> =
                           {/* Detalle y tercero */}
                           <td className="py-2.5 px-3 text-white font-medium min-w-[180px]">
                             <div>{purchase.description}</div>
-                            {isThirdParty && (
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-medium border border-indigo-500/30">
-                                  👤 {receivable?.thirdPartyName ?? 'Tercero'}
-                                </span>
-                                {receivable && (
-                                  <span
-                                    className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
-                                      receivable.status === 'COBRADO_TOTAL'
-                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                        : receivable.status === 'COBRADO_PARCIAL'
-                                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                          : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                                    }`}
-                                  >
-                                    {receivable.status === 'COBRADO_TOTAL'
-                                      ? 'Persona pagó'
-                                      : receivable.status === 'COBRADO_PARCIAL'
-                                        ? 'Abonó parte'
-                                        : 'Cobro pendiente'}
+                            {(isThirdParty || Boolean(purchase.categoryId) || purchase.currency === 'USD') && (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                {purchase.currency === 'USD' && (
+                                  <span className="text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.2 rounded font-medium border border-sky-500/30">
+                                    US$ {(purchase.internationalAmountUSD ?? 0).toLocaleString('es-CL')}
                                   </span>
+                                )}
+                                {purchase.categoryId && categories[purchase.categoryId] && (
+                                  <span className="text-[10px] bg-slate-700/70 text-slate-200 px-1.5 py-0.2 rounded font-medium border border-slate-600/60">
+                                    {categories[purchase.categoryId]?.name}
+                                  </span>
+                                )}
+                                {isThirdParty && (
+                                  <>
+                                    <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-medium border border-indigo-500/30">
+                                      👤 {receivable?.thirdPartyName ?? 'Tercero'}
+                                    </span>
+                                    {receivable && (
+                                      <span
+                                        className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
+                                          receivable.status === 'COBRADO_TOTAL'
+                                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                            : receivable.status === 'COBRADO_PARCIAL'
+                                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                                        }`}
+                                      >
+                                        {receivable.status === 'COBRADO_TOTAL'
+                                          ? 'Persona pagó'
+                                          : receivable.status === 'COBRADO_PARCIAL'
+                                            ? 'Abonó parte'
+                                            : 'Cobro pendiente'}
+                                      </span>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             )}

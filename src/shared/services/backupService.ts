@@ -6,6 +6,7 @@ import type {
   ThirdPartyContact,
   UUID,
   CreditCardsStore,
+  AccountsStore,
 } from '@/shared/types/domain'
 import type { UserPreferences } from '@/shared/types/settings'
 import { APP_SYSTEM_VERSION, CURRENT_SCHEMA_VERSION } from '@/shared/constants/version'
@@ -18,6 +19,7 @@ export interface AppBackupData {
   categories: Record<UUID, Category>
   incomes: Record<UUID, Income>
   creditCards?: CreditCardsStore
+  accounts?: AccountsStore
   preferences?: UserPreferences
 }
 

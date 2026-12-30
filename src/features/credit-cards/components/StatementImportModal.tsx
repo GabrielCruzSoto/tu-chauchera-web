@@ -274,9 +274,9 @@ export const StatementImportModal: React.FC<StatementImportModalProps> = ({ isOp
 
               {/* PDF File Upload Dropzone */}
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-400 uppercase">
+                <p className="block text-xs font-semibold text-slate-400 uppercase">
                   Subir Estado de Cuenta (PDF)
-                </label>
+                </p>
                 <div
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}

@@ -45,6 +45,16 @@ describe('matrixStatusStyles', () => {
 
     // ALL PAID
     expect(resolveCellStatus(['PAID', 'PAID'])).toBe('PAID')
+
+    // OTHER beats SCHEDULED and PAID
+    expect(resolveCellStatus(['OTHER', 'SCHEDULED'])).toBe('OTHER')
+    expect(resolveCellStatus(['OTHER', 'PAID'])).toBe('OTHER')
+
+    // SCHEDULED beats PAID
+    expect(resolveCellStatus(['SCHEDULED', 'PAID'])).toBe('SCHEDULED')
+
+    // DUE_SOON beats OTHER
+    expect(resolveCellStatus(['DUE_SOON', 'OTHER'])).toBe('DUE_SOON')
   })
 
   it('calculates installment status for current, past, and future periods', () => {
@@ -206,5 +216,25 @@ describe('matrixStatusStyles', () => {
         thirdPartyPaidPurchase,
       ),
     ).toBe('PAID')
+
+    // Undefined account falls back to dueDay 5
+    expect(getCreditCardStatusForMatrix(undefined, '2026-09', '2026-09-06', currentPeriod)).toBe(
+      'OVERDUE',
+    )
+    expect(getCreditCardStatusForMatrix(undefined, '2026-09', '2026-09-04', currentPeriod)).toBe(
+      'DUE_SOON',
+    )
+
+    // Invalid billingPeriod falls back to maxDay 28
+    expect(
+      getCreditCardStatusForMatrix(
+        { ...account, dueDay: 30 },
+        '2026-10',
+        '2026-09-15',
+        currentPeriod,
+        undefined,
+        'bad-date',
+      ),
+    ).toBe('SCHEDULED')
   })
 })

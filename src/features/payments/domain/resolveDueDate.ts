@@ -41,8 +41,8 @@ export function shiftToBusinessDay(date: Date, direction: 'NEXT' | 'PREV'): Date
  */
 export function resolveDueDate(rule: DueRule, period: Period): ISODate {
   const [yearStr = '1970', monthStr = '01'] = period.split('-')
-  const year = parseInt(yearStr, 10)
-  const month = parseInt(monthStr, 10) // 1-12
+  const year = Number.parseInt(yearStr, 10)
+  const month = Number.parseInt(monthStr, 10) // 1-12
 
   if (rule.kind === 'LAST_BUSINESS_DAY') {
     const daysInMonth = getDaysInMonth(new Date(year, month - 1))

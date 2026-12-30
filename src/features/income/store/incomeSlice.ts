@@ -9,9 +9,39 @@ import type {
   UUID,
   Period,
   IncomeStatus,
+  DueRule,
+  ISODate,
 } from '@/shared/types/domain'
 import { addMonthsToPeriod } from '@/shared/utils/date'
+import { resolveDueDate } from '@/features/payments/domain/resolveDueDate'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
+
+function resolveIncomeDateForPeriod(
+  period: Period,
+  payRule?: DueRule,
+  explicitDate?: ISODate,
+  monthIndex = 0,
+): ISODate | undefined {
+  if (payRule) {
+    if (monthIndex === 0 && explicitDate) return explicitDate
+    return resolveDueDate(payRule, period)
+  }
+
+  if (explicitDate) {
+    if (monthIndex === 0) return explicitDate
+    const dayPart = Number.parseInt(explicitDate.slice(8, 10), 10)
+    const year = Number.parseInt(period.slice(0, 4), 10)
+    const month = Number.parseInt(period.slice(5, 7), 10)
+    if (!Number.isNaN(dayPart) && !Number.isNaN(year) && !Number.isNaN(month)) {
+      const daysInMonth = new Date(year, month, 0).getDate()
+      const clampedDay = Math.min(Math.max(1, dayPart), daysInMonth)
+      return `${period}-${String(clampedDay).padStart(2, '0')}`
+    }
+    return explicitDate
+  }
+
+  return undefined
+}
 
 export interface IncomeState {
   incomes: Record<UUID, Income>
@@ -56,8 +86,9 @@ export const useIncomeStore = create<IncomeState>(set => ({
       type: dto.type,
       status: dto.status ?? 'REAL',
       period: dto.period,
-      receivedDate: dto.receivedDate,
+      receivedDate: resolveIncomeDateForPeriod(dto.period, dto.payRule, dto.receivedDate, 0),
       categoryId: dto.categoryId,
+      payRule: dto.payRule,
       createdAt: now,
     }
 
@@ -89,8 +120,9 @@ export const useIncomeStore = create<IncomeState>(set => ({
         type: dto.type,
         status: dto.status ?? 'REAL',
         period,
-        receivedDate: dto.receivedDate,
+        receivedDate: resolveIncomeDateForPeriod(period, dto.payRule, dto.receivedDate, i),
         categoryId: dto.categoryId,
+        payRule: dto.payRule,
         createdAt: now,
       }
 
@@ -114,12 +146,24 @@ export const useIncomeStore = create<IncomeState>(set => ({
       const existing = state.incomes[id]
       if (!existing) return state
 
+      const nextPayRule = 'payRule' in updates ? updates.payRule : existing.payRule
+      const nextPeriod = updates.period ?? existing.period
+      const shouldRecomputeDate =
+        ('payRule' in updates || 'period' in updates) && !('receivedDate' in updates)
+      const nextReceivedDate =
+        shouldRecomputeDate && nextPayRule
+          ? resolveDueDate(nextPayRule, nextPeriod)
+          : 'receivedDate' in updates
+            ? updates.receivedDate
+            : existing.receivedDate
+
       return {
         incomes: {
           ...state.incomes,
           [id]: {
             ...existing,
             ...updates,
+            receivedDate: nextReceivedDate,
           },
         },
       }

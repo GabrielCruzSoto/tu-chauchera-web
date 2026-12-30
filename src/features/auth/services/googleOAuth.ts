@@ -57,7 +57,9 @@ export function loadGoogleIdentityScript(): Promise<void> {
     const existingScript = document.getElementById('google-gis-script')
     if (existingScript) {
       existingScript.addEventListener('load', () => resolve())
-      existingScript.addEventListener('error', e => reject(e))
+      existingScript.addEventListener('error', () =>
+        reject(new Error('No se pudo cargar Google Identity Services.')),
+      )
       return
     }
 
@@ -67,7 +69,7 @@ export function loadGoogleIdentityScript(): Promise<void> {
     script.async = true
     script.defer = true
     script.onload = () => resolve()
-    script.onerror = err => reject(err)
+    script.onerror = () => reject(new Error('No se pudo cargar Google Identity Services.'))
     document.head.appendChild(script)
   })
 }

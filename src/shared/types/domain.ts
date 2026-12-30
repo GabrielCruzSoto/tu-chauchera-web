@@ -188,7 +188,13 @@ export interface CreateIncomeDTO {
 // ─── Sync Metadata ───────────────────────────────────────────────────────────
 
 export type DataDomain =
-  'obligations' | 'incomes' | 'categories' | 'settings' | 'credit_cards' | 'preferences'
+  | 'obligations'
+  | 'incomes'
+  | 'categories'
+  | 'settings'
+  | 'credit_cards'
+  | 'preferences'
+  | 'accounts'
 
 /**
  * Domains managed by SyncService (excludes 'settings', which holds the master
@@ -279,6 +285,7 @@ export interface CreditCardAccount {
   monthlyMaintenanceFeeCents?: Money | undefined // Optional fixed monthly maintenance fee in integer CLP pesos (misnomer *Cents kept for schema compatibility)
   monthlyMaintenanceFeeCurrency?: 'CLP' | 'UF' | undefined
   monthlyMaintenanceFeeAmount?: number | undefined // Raw entered value (e.g. 0.15 UF or 4500 CLP)
+  maintenanceFeeWaiverThresholdCents?: Money | undefined // Optional spending threshold to waive monthly fee
   closingDay: number // Cycle closing day of month (1-31)
   dueDay: number // Payment due day of month (1-31)
   plastics: CreditCardPlastic[] // Primary + additional cards
@@ -315,6 +322,9 @@ export interface CreditCardPurchase {
   description: string
   purchaseDate: ISODate
   totalAmountCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
+  currency?: 'CLP' | 'USD' | undefined // Defaults to 'CLP' when omitted
+  internationalAmountUSD?: number | undefined // Amount in USD when currency === 'USD'
+  categoryId?: UUID | undefined // Optional consumption category ID
   totalInstallments: number // 1 = single payment / no installments
   firstInstallmentPeriod: Period // YYYY-MM calculated from purchaseDate vs closingDay
   payerType: PurchasePayerType
@@ -327,5 +337,65 @@ export interface CreditCardPurchase {
 export interface CreditCardsStore {
   accounts: Record<UUID, CreditCardAccount>
   purchases: Record<UUID, CreditCardPurchase>
+  schemaVersion?: string | undefined
+}
+
+// ─── Patrimony: Accounts, Savings Goals & Transfers ──────────────────────────
+
+export type FinancialAccountType = 'BANK_CHECKING' | 'CASH' | 'SAVINGS' | 'INVESTMENT'
+
+export interface FinancialAccount {
+  id: UUID
+  name: string
+  institution?: string | undefined
+  type: FinancialAccountType
+  initialBalanceCents: Money // in integer CLP pesos (misnomer *Cents kept for schema compatibility)
+  reconciledAt: ISODate
+  currency?: 'CLP' | 'USD' | 'UF' | undefined
+  notes?: string | undefined
+  isArchived?: boolean | undefined
+  createdAt: ISODate
+  updatedAt: ISODate
+}
+
+export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'PAUSED'
+
+export interface SavingsGoal {
+  id: UUID
+  name: string
+  targetAmountCents: Money
+  currentAmountCents: Money
+  linkedAccountId?: UUID | undefined
+  targetDate?: ISODate | undefined
+  status: GoalStatus
+  createdAt: ISODate
+  updatedAt: ISODate
+}
+
+export type PatrimonialTransferType =
+  | 'SAVINGS_CONTRIBUTION'
+  | 'INVESTMENT_CONTRIBUTION'
+  | 'WITHDRAWAL'
+  | 'INTERNAL_TRANSFER'
+  | 'BALANCE_ADJUSTMENT'
+
+export interface PatrimonialTransfer {
+  id: UUID
+  fromAccountId?: UUID | undefined
+  toAccountId?: UUID | undefined
+  goalId?: UUID | undefined
+  amountCents: Money
+  transferDate: ISODate
+  period: Period
+  type: PatrimonialTransferType
+  description: string
+  createdAt: ISODate
+}
+
+/** The decrypted JSON structure stored in accounts.enc */
+export interface AccountsStore {
+  accounts: Record<UUID, FinancialAccount>
+  goals: Record<UUID, SavingsGoal>
+  transfers: Record<UUID, PatrimonialTransfer>
   schemaVersion?: string | undefined
 }
