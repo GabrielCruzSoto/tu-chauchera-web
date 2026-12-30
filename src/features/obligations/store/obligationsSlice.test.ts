@@ -456,4 +456,486 @@ describe('obligationsSlice', () => {
     store.resetObligations()
     expect(useObligationsStore.getState().contacts).toEqual({})
   })
+
+  describe('additional edge cases and branches', () => {
+    it('normalizes legacy obligations with p2pMetadata, isRecurringIndefinite, and category name matching', () => {
+      const store = useObligationsStore.getState()
+      store.setCategoriesData({
+        categories: {
+          'custom-srv': {
+            id: 'custom-srv',
+            name: 'Mis Servicios',
+            color: 'teal',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+      })
+
+      store.setObligationsData({
+        obligations: {
+          'p2p-legacy': {
+            id: 'p2p-legacy',
+            categoryId: 'custom-srv',
+            subcategory: 'Ana',
+            detail: 'Préstamo',
+            totalAmountCents: toMoney(50000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(50000),
+            startDate: '2026-01-01',
+            dueDay: 10,
+            status: 'PENDING',
+            p2pMetadata: {
+              role: 'DIRECT_LOAN_GIVEN',
+              thirdPartyName: 'Ana',
+              productDescription: 'Préstamo',
+              baseInstallmentAmountCents: toMoney(50000),
+              totalMonthlyChargeCents: toMoney(50000),
+            },
+            createdAt: '',
+            updatedAt: '',
+          },
+          'rec-flag': {
+            id: 'rec-flag',
+            categoryId: 'missing-cat',
+            subcategory: 'Gym',
+            detail: 'Mensual',
+            totalAmountCents: toMoney(30000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(30000),
+            isRecurringIndefinite: true,
+            startDate: '2026-01-01',
+            dueDay: 5,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+          'srv-12': {
+            id: 'srv-12',
+            categoryId: 'custom-srv',
+            subcategory: 'Agua',
+            detail: 'Mensual',
+            totalAmountCents: toMoney(120000),
+            totalInstallments: 12,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(10000),
+            startDate: '2026-01-01',
+            dueDay: 15,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+        installments: {},
+      })
+
+      const obls = useObligationsStore.getState().obligations
+      expect(obls['p2p-legacy']?.type).toBe('P2P_DEBT')
+      expect(obls['rec-flag']?.type).toBe('EXPENSE')
+      expect(obls['srv-12']?.type).toBe('EXPENSE')
+      expect(obls['srv-12']?.isRecurringIndefinite).toBe(true)
+    })
+
+    it('setCategoriesData heals existing DEBT obligations into recurring EXPENSE when category matches', () => {
+      useObligationsStore.setState({
+        obligations: {
+          'obl-heal': {
+            id: 'obl-heal',
+            type: 'DEBT',
+            categoryId: 'cat-sub-new',
+            subcategory: 'Streaming',
+            detail: 'Plan',
+            totalAmountCents: toMoney(120000),
+            totalInstallments: 12,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(10000),
+            startDate: '2026-01-01',
+            dueDay: 10,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+          'obl-no-match': {
+            id: 'obl-no-match',
+            type: 'EXPENSE',
+            categoryId: 'cat-sub-new',
+            subcategory: 'Ya es gasto',
+            detail: 'Plan',
+            totalAmountCents: toMoney(10000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(10000),
+            startDate: '2026-01-01',
+            dueDay: 10,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+      })
+
+      useObligationsStore.getState().setCategoriesData({
+        categories: {
+          'cat-sub-new': {
+            id: 'cat-sub-new',
+            name: 'Suscripciones Digitales',
+            color: 'indigo',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+      })
+
+      expect(useObligationsStore.getState().obligations['obl-heal']?.type).toBe('EXPENSE')
+      expect(useObligationsStore.getState().obligations['obl-heal']?.isRecurringIndefinite).toBe(
+        true,
+      )
+
+      // No matching category in data.categories & non-matching total/installments stays DEBT
+      useObligationsStore.setState({
+        obligations: {
+          'obl-missing-cat': {
+            id: 'obl-missing-cat',
+            type: 'DEBT',
+            categoryId: 'does-not-exist',
+            subcategory: 'X',
+            detail: '',
+            totalAmountCents: toMoney(50000),
+            totalInstallments: 5,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(10000),
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+      })
+      useObligationsStore.getState().setCategoriesData({ categories: {} })
+      expect(useObligationsStore.getState().obligations['obl-missing-cat']?.type).toBe('DEBT')
+    })
+
+    it('handles missing IDs and blank fields in category/contact/obligation mutations', () => {
+      const queueSpy = vi.spyOn(useSyncStore.getState(), 'queueSyncDomain')
+      const store = useObligationsStore.getState()
+
+      // Missing category update leaves state unchanged
+      store.updateCategory('missing-cat', { name: 'Nope' })
+      expect(useObligationsStore.getState().categories['missing-cat']).toBeUndefined()
+
+      // Empty contact name throws
+      expect(() => store.addContact({ name: '   ' })).toThrow()
+
+      // Contact with whitespace-only optional fields stores undefined
+      const c = store.addContact({ name: 'Luis', relationship: '   ', notes: '' })
+      expect(c.relationship).toBeUndefined()
+      expect(c.notes).toBeUndefined()
+
+      // Missing contact update/delete return early
+      queueSpy.mockClear()
+      store.updateContact('non-existent', { name: 'X' })
+      store.deleteContact('non-existent')
+      expect(queueSpy).not.toHaveBeenCalled()
+
+      // Update contact without changing name (also blank name keeps existing)
+      store.updateContact(c.id, { name: '   ', relationship: '   ', notes: '  nota  ' })
+      const updatedC = useObligationsStore.getState().contacts[c.id]
+      expect(updatedC?.name).toBe('Luis')
+      expect(updatedC?.relationship).toBeUndefined()
+      expect(updatedC?.notes).toBe('nota')
+
+      // Preserve existing fields when updates omit them
+      store.updateContact(c.id, {})
+      expect(useObligationsStore.getState().contacts[c.id]?.notes).toBe('nota')
+
+      // Blank notes clears to undefined
+      store.updateContact(c.id, { notes: '   ' })
+      expect(useObligationsStore.getState().contacts[c.id]?.notes).toBeUndefined()
+
+      // Update contact name leaves unrelated obligations untouched
+      const unrelated = store.addObligation({
+        type: 'DEBT',
+        categoryId: 'cat-1',
+        subcategory: 'Banco',
+        detail: 'Cuota',
+        totalAmountCents: toMoney(10000),
+        totalInstallments: 1,
+        currentInstallment: 1,
+        installmentAmountCents: toMoney(10000),
+        startDate: '2026-01-01',
+        dueDay: 10,
+      })
+      store.updateContact(c.id, { name: 'Luis Soto' })
+      expect(useObligationsStore.getState().obligations[unrelated.id]?.subcategory).toBe('Banco')
+
+      // Missing clone/update/softDelete return early gracefully
+      expect(store.cloneObligation('non-existent')).toBeNull()
+      store.updateObligation('non-existent', { detail: 'x' })
+      store.softDeleteObligation('non-existent')
+    })
+
+    it('covers importLegacyContacts skip branches and reuses existing matching contact', () => {
+      const store = useObligationsStore.getState()
+      const existing = store.addContact({ name: 'María' })
+
+      useObligationsStore.setState({
+        obligations: {
+          deleted: {
+            id: 'deleted',
+            type: 'P2P_DEBT',
+            categoryId: 'cat-1',
+            subcategory: 'Ghost',
+            detail: '',
+            totalAmountCents: toMoney(1000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(1000),
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'DELETED',
+            createdAt: '',
+            updatedAt: '',
+          },
+          alreadyLinked: {
+            id: 'alreadyLinked',
+            type: 'P2P_DEBT',
+            categoryId: 'cat-1',
+            subcategory: 'María',
+            detail: '',
+            totalAmountCents: toMoney(1000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(1000),
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            p2pMetadata: {
+              role: 'DIRECT_LOAN_TAKEN',
+              thirdPartyContactId: existing.id,
+              thirdPartyName: 'María',
+              productDescription: '',
+              baseInstallmentAmountCents: toMoney(1000),
+              totalMonthlyChargeCents: toMoney(1000),
+            },
+            createdAt: '',
+            updatedAt: '',
+          },
+          blankName: {
+            id: 'blankName',
+            type: 'P2P_DEBT',
+            categoryId: 'cat-1',
+            subcategory: '   ',
+            detail: '',
+            totalAmountCents: toMoney(1000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(1000),
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            p2pMetadata: {
+              role: 'DIRECT_LOAN_TAKEN',
+              thirdPartyName: '',
+              productDescription: '',
+              baseInstallmentAmountCents: toMoney(1000),
+              totalMonthlyChargeCents: toMoney(1000),
+            },
+            createdAt: '',
+            updatedAt: '',
+          },
+          reuseMatch: {
+            id: 'reuseMatch',
+            type: 'P2P_DEBT',
+            categoryId: 'cat-1',
+            subcategory: 'maria',
+            detail: '',
+            totalAmountCents: toMoney(1000),
+            totalInstallments: 1,
+            currentInstallment: 1,
+            installmentAmountCents: toMoney(1000),
+            startDate: '2026-01-01',
+            dueDay: 1,
+            status: 'PENDING',
+            p2pMetadata: {
+              role: 'DIRECT_LOAN_TAKEN',
+              thirdPartyName: '',
+              productDescription: '',
+              baseInstallmentAmountCents: toMoney(1000),
+              totalMonthlyChargeCents: toMoney(1000),
+            },
+            createdAt: '',
+            updatedAt: '',
+          },
+        },
+      })
+
+      const created = store.importLegacyContacts()
+      expect(created).toHaveLength(0)
+      expect(
+        useObligationsStore.getState().obligations['reuseMatch']?.p2pMetadata?.thirdPartyContactId,
+      ).toBe(existing.id)
+
+      // Calling a second time yields no changes
+      const queueSpy = vi.spyOn(useSyncStore.getState(), 'queueSyncDomain')
+      expect(store.importLegacyContacts()).toHaveLength(0)
+      expect(queueSpy).not.toHaveBeenCalled()
+    })
+
+    it('covers addObligation auto-indefinite, addQuickExpense defaults, clone with customSchedule, and updateObligation revert', () => {
+      const store = useObligationsStore.getState()
+
+      // EXPENSE with 12 installments defaults isRecurringIndefinite to true
+      const autoExp = store.addObligation({
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        subcategory: 'Internet',
+        detail: 'Fibra',
+        totalAmountCents: toMoney(360000),
+        totalInstallments: 12,
+        currentInstallment: 1,
+        installmentAmountCents: toMoney(30000),
+        startDate: '2026-01-10',
+        dueDay: 10,
+      })
+      expect(autoExp.isRecurringIndefinite).toBe(true)
+
+      // Quick expense defaults (no date, no paymentMethod, no notes) and invalid date day fallback
+      const q = store.addQuickExpense({
+        categoryId: 'cat-1',
+        description: 'Café',
+        amountCents: toMoney(3500),
+      })
+      expect(q.detail).toBe('Tarjeta de Débito')
+
+      const qInvalidDate = store.addQuickExpense({
+        categoryId: 'cat-1',
+        description: 'Te',
+        amountCents: toMoney(1500),
+        date: '2026-01-XX',
+      })
+      expect(qInvalidDate.dueDay).toBe(1)
+
+      // Clone P2P obligation without customInstallmentAmountsCents
+      const p2pNoCustom = store.addObligation({
+        type: 'P2P_DEBT',
+        categoryId: 'cat-1',
+        subcategory: 'Sofia',
+        detail: 'Simple',
+        totalAmountCents: toMoney(10000),
+        totalInstallments: 1,
+        currentInstallment: 1,
+        installmentAmountCents: toMoney(10000),
+        startDate: '2026-01-10',
+        dueDay: 10,
+        p2pMetadata: {
+          role: 'DIRECT_LOAN_GIVEN',
+          thirdPartyName: 'Sofia',
+          productDescription: 'Simple',
+          baseInstallmentAmountCents: toMoney(10000),
+          totalMonthlyChargeCents: toMoney(10000),
+        },
+      })
+      expect(store.cloneObligation(p2pNoCustom.id)?.p2pMetadata?.customInstallmentAmountsCents).toBeUndefined()
+
+      // Clone P2P obligation with customInstallmentAmountsCents
+      const p2p = store.addObligation({
+        type: 'P2P_DEBT',
+        categoryId: 'cat-1',
+        subcategory: 'Pablo',
+        detail: 'Préstamo',
+        totalAmountCents: toMoney(30000),
+        totalInstallments: 2,
+        currentInstallment: 1,
+        installmentAmountCents: toMoney(15000),
+        startDate: '2026-01-10',
+        dueDay: 10,
+        p2pMetadata: {
+          role: 'DIRECT_LOAN_GIVEN',
+          thirdPartyName: 'Pablo',
+          productDescription: 'Préstamo',
+          baseInstallmentAmountCents: toMoney(15000),
+          totalMonthlyChargeCents: toMoney(15000),
+          customInstallmentAmountsCents: [toMoney(10000), toMoney(20000)],
+        },
+      })
+      const clonedP2p = store.cloneObligation(p2p.id)
+      expect(clonedP2p?.p2pMetadata?.customInstallmentAmountsCents).toEqual([10000, 20000])
+
+      // Update obligation: increase currentInstallment to auto-amortize, then decrease to revert
+      const debt = store.addObligation({
+        categoryId: 'cat-1',
+        subcategory: 'Crédito',
+        detail: 'Test',
+        totalAmountCents: toMoney(400000),
+        totalInstallments: 4,
+        currentInstallment: 1,
+        installmentAmountCents: toMoney(100000),
+        startDate: '2026-01-10',
+        dueDay: 10,
+      })
+      store.updateObligation(debt.id, { detail: 'Sin cambio de cuota' })
+      // Auto-amortize an installment whose dueDate is '—'
+      useObligationsStore.setState(state => ({
+        installments: {
+          ...state.installments,
+          'dash-inst': {
+            id: 'dash-inst',
+            obligationId: debt.id,
+            installmentNumber: 1,
+            dueDate: '—',
+            amountCents: toMoney(100000),
+            status: 'RENEGOTIATED',
+          },
+          'dash-pending': {
+            id: 'dash-pending',
+            obligationId: debt.id,
+            installmentNumber: 1,
+            dueDate: '—',
+            amountCents: toMoney(100000),
+            status: 'PENDING',
+          },
+        },
+      }))
+      store.updateObligation(debt.id, { currentInstallment: 3 })
+      let insts = Object.values(useObligationsStore.getState().installments).filter(
+        i => i.obligationId === debt.id,
+      )
+      expect(insts.filter(i => i.status === 'PAID').length).toBeGreaterThanOrEqual(2)
+
+      // Mark one installment as PAID without Amortización note, and revert currentInstallment to 1
+      store.updateObligation(debt.id, {
+        currentInstallment: 1,
+        isRecurringIndefinite: true,
+      })
+      insts = Object.values(useObligationsStore.getState().installments).filter(
+        i => i.obligationId === debt.id,
+      )
+      expect(useObligationsStore.getState().obligations[debt.id]?.isRecurringIndefinite).toBe(true)
+      expect(insts.filter(i => i.status === 'PENDING').length).toBeGreaterThanOrEqual(4)
+    })
+
+    it('softDeleteObligation keeps already PAID installments as PAID', () => {
+      const store = useObligationsStore.getState()
+      const debt = store.addObligation({
+        categoryId: 'cat-1',
+        subcategory: 'Crédito',
+        detail: 'Mix',
+        totalAmountCents: toMoney(200000),
+        totalInstallments: 2,
+        currentInstallment: 2,
+        installmentAmountCents: toMoney(100000),
+        startDate: '2026-01-10',
+        dueDay: 10,
+      })
+      store.softDeleteObligation(debt.id)
+      const insts = Object.values(useObligationsStore.getState().installments).filter(
+        i => i.obligationId === debt.id,
+      )
+      expect(insts.some(i => i.status === 'PAID')).toBe(true)
+      expect(insts.some(i => i.status === 'DELETED')).toBe(true)
+    })
+  })
 })

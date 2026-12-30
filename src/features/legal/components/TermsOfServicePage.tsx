@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { TERMS_OF_SERVICE_MD } from '../content/termsOfServiceContent'
+import { parseInlineLink, tokenizeInlineMarkdown } from '../utils/inlineMarkdown'
 
 interface TermsOfServicePageProps {
   onBack?: (() => void) | undefined
@@ -81,7 +82,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
 
   // Renders inline formatted text: bold, code, links
   const renderInline = (text: string): React.ReactNode => {
-    const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[.*?\]\(.*?\))/g)
+    const parts = tokenizeInlineMarkdown(text)
     return parts.map((part, idx) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
@@ -100,16 +101,16 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
           </code>
         )
       }
-      const linkMatch = part.match(/^\[(.*?)\]\((.*?)\)$/)
-      if (linkMatch?.[1] && linkMatch[2]) {
+      const link = parseInlineLink(part)
+      if (link) {
         const isPrivacyLink =
-          linkMatch[2] === '/privacidad' || linkMatch[2] === 'POLITICA_DE_PRIVACIDAD.md'
+          link.href === '/privacidad' || link.href === 'POLITICA_DE_PRIVACIDAD.md'
         const isInternal =
-          isPrivacyLink || linkMatch[2].startsWith('/') || linkMatch[2].startsWith('#')
+          isPrivacyLink || link.href.startsWith('/') || link.href.startsWith('#')
         return (
           <a
             key={idx}
-            href={isPrivacyLink ? '/privacidad' : linkMatch[2]}
+            href={isPrivacyLink ? '/privacidad' : link.href}
             onClick={
               isPrivacyLink && onNavigateToPrivacy
                 ? e => {
@@ -122,7 +123,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
             rel={isInternal ? undefined : 'noopener noreferrer'}
             className="text-emerald-400 hover:text-emerald-300 underline underline-offset-2 transition"
           >
-            {linkMatch[1]}
+            {link.label}
           </a>
         )
       }

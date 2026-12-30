@@ -1,7 +1,14 @@
 import React, { useState } from 'react'
 import { useAuthStore } from '@/store/authSlice'
 import { useSettingsStore } from '../store/settingsSlice'
-import type { CurrencyCode, DateFormatPattern, AppTheme } from '@/shared/types/settings'
+import { BudgetPeriodSelector } from './BudgetPeriodSelector'
+import { DEFAULT_BUDGET_PERIOD, normalizeBudgetPeriod } from '@/shared/utils/budgetPeriod'
+import type {
+  CurrencyCode,
+  DateFormatPattern,
+  AppTheme,
+  BudgetPeriodConfig,
+} from '@/shared/types/settings'
 
 export const UserProfileTab: React.FC = () => {
   const { user, isUnlocked } = useAuthStore()
@@ -10,6 +17,9 @@ export const UserProfileTab: React.FC = () => {
   const [currency] = useState<CurrencyCode>('CLP')
   const [dateFormat, setDateFormat] = useState<DateFormatPattern>(preferences.dateFormat)
   const [theme, setTheme] = useState<AppTheme>(preferences.theme)
+  const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriodConfig>(
+    preferences.budgetPeriod ?? DEFAULT_BUDGET_PERIOD,
+  )
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null)
 
   const handleSavePreferences = (e: React.FormEvent) => {
@@ -18,6 +28,7 @@ export const UserProfileTab: React.FC = () => {
       currency,
       dateFormat,
       theme,
+      budgetPeriod: normalizeBudgetPeriod(budgetPeriod),
     })
     setSavedFeedback('Preferencias guardadas exitosamente.')
     setTimeout(() => setSavedFeedback(null), 3000)
@@ -191,6 +202,17 @@ export const UserProfileTab: React.FC = () => {
               <option value="system">💻 Seguir Sistema Operativo (Próximamente)</option>
             </select>
           </div>
+        </div>
+
+        <div className="pt-2 border-t border-slate-800/80 space-y-2">
+          <h5 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+            Ciclo de Período Financiero
+          </h5>
+          <BudgetPeriodSelector
+            value={budgetPeriod}
+            onChange={setBudgetPeriod}
+            variant="settings"
+          />
         </div>
 
         <div className="flex justify-end pt-3 border-t border-slate-800">

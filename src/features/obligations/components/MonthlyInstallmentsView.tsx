@@ -2,9 +2,16 @@ import React, { useState, useMemo } from 'react'
 import { useObligationsStore } from '../store/obligationsSlice'
 import { usePaymentsStore } from '../store/paymentsSlice'
 import { useIncomeStore, getTotalIncomeForPeriod } from '@/features/income/store/incomeSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { formatCLP, toMoney } from '@/shared/types/money'
 import type { Installment, Obligation } from '@/shared/types/domain'
-import { getLocalISODate, getLocalPeriod, addMonthsToPeriod } from '@/shared/utils/date'
+import { getLocalISODate, addMonthsToPeriod } from '@/shared/utils/date'
+import {
+  formatPeriodRangeLabel,
+  getCurrentBudgetPeriod,
+  isCustomBudgetPeriod,
+  resolvePeriodForDate,
+} from '@/shared/utils/budgetPeriod'
 import { PaymentModal } from './PaymentModal'
 import { RenegotiationModal } from './RenegotiationModal'
 import { CategoryBadge } from './CategoryBadge'
@@ -17,8 +24,12 @@ export type InstallmentsSubTab = 'LIST' | 'WINDOWS'
 export const MonthlyInstallmentsView: React.FC = () => {
   const { obligations, installments } = useObligationsStore()
   const { revertToPending, postponeToNextMonth, moveToPreviousMonth } = usePaymentsStore()
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
+  const isCustomPeriod = isCustomBudgetPeriod(budgetPeriod)
 
-  const [currentPeriod, setCurrentPeriod] = useState(getLocalPeriod()) // "YYYY-MM"
+  const [currentPeriod, setCurrentPeriod] = useState(() =>
+    getCurrentBudgetPeriod(new Date(), useSettingsStore.getState().preferences.budgetPeriod),
+  ) // "YYYY-MM"
   const [subTab, setSubTab] = useState<InstallmentsSubTab>('LIST')
   const [statusFilter, setStatusFilter] = useState<InstallmentStatusFilter>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -51,21 +62,19 @@ export const MonthlyInstallmentsView: React.FC = () => {
       .filter(i => {
         if (i.status === 'DELETED') return false
 
+        const instPeriod = resolvePeriodForDate(i.dueDate, budgetPeriod)
+
         if (i.status === 'PAID' && i.period) {
-          return i.period === currentPeriod || i.dueDate.startsWith(currentPeriod)
+          return i.period === currentPeriod || instPeriod === currentPeriod
         }
 
-        if (i.dueDate.startsWith(currentPeriod)) {
+        if (instPeriod === currentPeriod) {
           return true
         }
 
         // Rolled over from previous month due to non-payment
-        const instPeriod = i.dueDate.slice(0, 7)
         if (i.status === 'PENDING') {
-          if (
-            i.isOverdueRollover &&
-            (i.dueDate.startsWith(currentPeriod) || instPeriod <= currentPeriod)
-          ) {
+          if (i.isOverdueRollover && instPeriod <= currentPeriod) {
             return true
           }
           if (instPeriod === prevPeriod && i.dueDate < todayStr) {
@@ -76,7 +85,7 @@ export const MonthlyInstallmentsView: React.FC = () => {
         return false
       })
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  }, [installments, currentPeriod, prevPeriod, todayStr])
+  }, [installments, currentPeriod, prevPeriod, todayStr, budgetPeriod])
 
   // All overdue installments (unpaid with dueDate in the past or rolled over)
   const allOverdueInstallments = useMemo(() => {
@@ -92,12 +101,13 @@ export const MonthlyInstallmentsView: React.FC = () => {
     return monthInstallments.filter(i => {
       return (
         i.status === 'PENDING' &&
-        (i.dueDate.slice(0, 7) < currentPeriod ||
+        (resolvePeriodForDate(i.dueDate, budgetPeriod) < currentPeriod ||
           !!i.isOverdueRollover ||
-          (!!i.originalDueDate && i.originalDueDate.slice(0, 7) < currentPeriod))
+          (!!i.originalDueDate &&
+            resolvePeriodForDate(i.originalDueDate, budgetPeriod) < currentPeriod))
       )
     })
-  }, [monthInstallments, currentPeriod])
+  }, [monthInstallments, currentPeriod, budgetPeriod])
 
   const rolledOverTotal = useMemo(() => {
     return rolledOverInstallments.reduce((acc, i) => acc + i.amountCents, 0)
@@ -264,10 +274,17 @@ export const MonthlyInstallmentsView: React.FC = () => {
           >
             ←
           </button>
-          <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
-            <span className="sr-only">Flujos y Cuotas </span>
-            {currentPeriod}
-          </h1>
+          <div className="flex flex-col items-center sm:items-start">
+            <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide uppercase font-mono">
+              <span className="sr-only">Flujos y Cuotas </span>
+              {currentPeriod}
+            </h1>
+            {isCustomPeriod && (
+              <span className="text-[10px] font-medium text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full mt-0.5 whitespace-nowrap">
+                {formatPeriodRangeLabel(currentPeriod, budgetPeriod)}
+              </span>
+            )}
+          </div>
           <button
             onClick={handleNextMonth}
             aria-label="Mes siguiente"
@@ -526,10 +543,10 @@ export const MonthlyInstallmentsView: React.FC = () => {
                     const isOverdue = inst.status === 'PENDING' && inst.dueDate < todayStr
                     const isRolledOver =
                       inst.status === 'PENDING' &&
-                      (inst.dueDate.slice(0, 7) < currentPeriod ||
+                      (resolvePeriodForDate(inst.dueDate, budgetPeriod) < currentPeriod ||
                         !!inst.isOverdueRollover ||
                         (!!inst.originalDueDate &&
-                          inst.originalDueDate.slice(0, 7) < currentPeriod))
+                          resolvePeriodForDate(inst.originalDueDate, budgetPeriod) < currentPeriod))
                     const isLent = isP2P && isP2PReceivable(obl.p2pMetadata?.role)
                     const concept = isP2P
                       ? (obl.p2pMetadata?.productDescription ?? obl.detail)
@@ -556,8 +573,8 @@ export const MonthlyInstallmentsView: React.FC = () => {
                               </span>
                               <div className="text-[10px] text-rose-400 font-medium">
                                 {inst.originalDueDate
-                                  ? `Mes orig: ${inst.originalDueDate.slice(0, 7)}`
-                                  : `Pasó de: ${inst.dueDate.slice(0, 7)}`}
+                                  ? `Mes orig: ${resolvePeriodForDate(inst.originalDueDate, budgetPeriod)}`
+                                  : `Pasó de: ${resolvePeriodForDate(inst.dueDate, budgetPeriod)}`}
                               </div>
                             </div>
                           ) : inst.status === 'PAID' ? (

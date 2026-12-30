@@ -3,6 +3,7 @@ import type { Period } from '@/shared/types/domain'
 import { useObligationsStore } from '@/features/obligations/store/obligationsSlice'
 import { useCreditCardStore } from '@/features/credit-cards/store/creditCardSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { buildPaymentCalendar } from '../domain/buildPaymentCalendar'
 import { assignPaymentWindows } from '../domain/assignPaymentWindows'
 import { calculateFinancialHealth } from '../domain/calculateFinancialHealth'
@@ -40,6 +41,7 @@ export function usePaymentPlan(
   const creditCardPurchases = useCreditCardStore(s => s.purchases)
 
   const incomes = useIncomeStore(s => s.incomes)
+  const budgetPeriod = useSettingsStore(s => s.preferences.budgetPeriod)
 
   const calendarItems = useMemo(() => {
     return buildPaymentCalendar(
@@ -51,12 +53,21 @@ export function usePaymentPlan(
         categories,
       },
       targetPeriod,
+      budgetPeriod,
     )
-  }, [obligations, installments, creditCardAccounts, creditCardPurchases, categories, targetPeriod])
+  }, [
+    obligations,
+    installments,
+    creditCardAccounts,
+    creditCardPurchases,
+    categories,
+    targetPeriod,
+    budgetPeriod,
+  ])
 
   const windows = useMemo(() => {
-    return assignPaymentWindows(calendarItems)
-  }, [calendarItems])
+    return assignPaymentWindows(calendarItems, budgetPeriod)
+  }, [calendarItems, budgetPeriod])
 
   const metrics = useMemo(() => {
     return calculateFinancialHealth(Object.values(incomes), calendarItems, targetPeriod)

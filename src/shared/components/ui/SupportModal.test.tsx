@@ -89,4 +89,54 @@ describe('SupportModal Component', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1)
     expect(mockOnOpenTerms).toHaveBeenCalledTimes(1)
   })
+
+  it('closes when clicking the dialog backdrop directly', () => {
+    render(<SupportModal isOpen={true} onClose={mockOnClose} />)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog)
+    expect(mockOnClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not close on non-Escape keys or clicks inside modal content', () => {
+    render(<SupportModal isOpen={true} onClose={mockOnClose} />)
+    fireEvent.keyDown(document, { key: 'Enter' })
+    fireEvent.click(screen.getByText(SUPPORT_EMAIL))
+    expect(mockOnClose).not.toHaveBeenCalled()
+  })
+
+  it('falls back to history navigation when onOpenPrivacy and onOpenTerms are omitted', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState')
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent')
+
+    render(<SupportModal isOpen={true} onClose={mockOnClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /leer política/i }))
+    expect(mockOnClose).toHaveBeenCalledTimes(1)
+    expect(pushStateSpy).toHaveBeenCalledWith({}, '', '/privacidad')
+    expect(dispatchSpy).toHaveBeenCalledWith(expect.any(PopStateEvent))
+
+    fireEvent.click(screen.getByRole('button', { name: /ver términos/i }))
+    expect(mockOnClose).toHaveBeenCalledTimes(2)
+    expect(pushStateSpy).toHaveBeenCalledWith({}, '', '/terminos')
+
+    pushStateSpy.mockRestore()
+    dispatchSpy.mockRestore()
+  })
+
+  it('handles clipboard write failures gracefully for email and diagnostics', async () => {
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    })
+
+    render(<SupportModal isOpen={true} onClose={mockOnClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    fireEvent.click(screen.getByRole('button', { name: /copiar diagnóstico/i }))
+
+    await Promise.resolve()
+    expect(screen.queryByText('✓ Copiado')).not.toBeInTheDocument()
+    expect(screen.queryByText('✓ ¡Copiado al portapapeles!')).not.toBeInTheDocument()
+  })
 })

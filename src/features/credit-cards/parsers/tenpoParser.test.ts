@@ -109,4 +109,52 @@ describe('tenpoParser', () => {
     expect(result.transactions[2]?.amountCents).toBe(391)
     expect(result.transactions[2]?.firstInstallmentPeriod).toBe('2026-09')
   })
+
+  it('covers single card match, stop sections, fallback irregular lines, and year wrap', () => {
+    const rawText = `
+      N° Tarjeta de Crédito Digital: 5155xxxxxxxx1234
+      Fecha de Cierre: 20/01/2026
+      Fecha de Cierre: sin fecha
+      Resumen intermedio
+      fecha de vencimiento: 05/02/2026
+      fecha de vencimiento: sin fecha
+      Monto Total Facturado: no-amount
+      Resumen del periodo
+      01/01/2026 COMPRA FECHA UNO 2.000
+      02/01/2026 TIENDA CUOTAS Digital $15.000 $15.000 05/12 $1.250
+      03/01/2026 TIENDA IRREGULAR 15.000
+      04/01/2026 SIN MONTO
+      05/01/2026 0
+      Total de compras nacionales
+      08/01/2026 DESPUES STOP $1.000 $1.000 01/01 $1.000
+      09/01/2026   $1.000   $1.000   01/01   $1.000
+    `
+    const result = parseTenpoStatementText(rawText)
+    expect(result.closingDate).toBe('2026-01-20')
+    expect(result.dueDate).toBe('2026-02-05')
+    expect(result.totalBilledCents).toBeUndefined()
+
+    // Standard line 05/12 with dueDate 2026-02 wraps back to 2025-10
+    const wrapped = result.transactions.find(t => t.date === '2026-01-02')
+    expect(wrapped?.currentInstallment).toBe(5)
+    expect(wrapped?.totalInstallments).toBe(12)
+    expect(wrapped?.amountCents).toBe(15000)
+    expect(wrapped?.firstInstallmentPeriod).toBe('2025-10')
+    expect(wrapped?.suggestedPlasticLastFour).toBe('1234')
+
+    // Fallback irregular line
+    const irregular = result.transactions.find(t => t.date === '2026-01-03')
+    expect(irregular).toBeDefined()
+    expect(irregular?.amountCents).toBe(15000)
+
+    // Empty description defaults to 'Compra Tarjeta Tenpo'
+    const emptyDesc = result.transactions.find(t => t.date === '2026-01-09')
+    expect(emptyDesc?.description).toBe('Compra Tarjeta Tenpo')
+
+    // Zero amount skipped
+    expect(result.transactions.find(t => t.date === '2026-01-05')).toBeUndefined()
+
+    // Stop section flushes block cleanly; following line parsed as its own block
+    expect(result.transactions.find(t => t.date === '2026-01-08')).toBeDefined()
+  })
 })

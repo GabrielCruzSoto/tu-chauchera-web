@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ObligationsList } from './ObligationsList'
 import { useObligationsStore } from '../store/obligationsSlice'
@@ -472,5 +472,254 @@ describe('ObligationsList Component', () => {
     fireEvent.change(contactSelect, { target: { value: jonathan.id } })
     expect(screen.getByText('Jonathan')).toBeInTheDocument()
     expect(screen.queryByText('Sofía')).not.toBeInTheDocument()
+  })
+
+  it('covers contact sorting, normalized name matching, clear search, Deudas filter, and view toggles', () => {
+    const alice = { id: 'c-a', name: 'Alicia', createdAt: '', updatedAt: '' }
+    const zoe = { id: 'c-z', name: 'Zoe', createdAt: '', updatedAt: '' }
+
+    useObligationsStore.setState({
+      contacts: { [zoe.id]: zoe, [alice.id]: alice },
+      obligations: {
+        'obl-debt-no-type': {
+          ...sampleObligation,
+          id: 'obl-debt-no-type',
+          subcategory: 'SinTipo',
+          detail: 'Detalle único',
+          totalInstallments: 0,
+          type: undefined as unknown as Obligation['type'],
+        },
+        'obl-p2p-name-match': {
+          id: 'obl-p2p-name-match',
+          categoryId: 'cat-bancos',
+          subcategory: 'alícia',
+          detail: 'Compra compartida',
+          totalAmountCents: toMoney(60000),
+          totalInstallments: 2,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(30000),
+          startDate: '2026-09-01',
+          dueDay: 10,
+          status: 'PENDING',
+          type: 'P2P_DEBT',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_GIVEN',
+            thirdPartyName: '  alicia ',
+            cardIssuer: 'Visa BCI',
+            productDescription: 'Audífonos',
+            baseInstallmentAmountCents: toMoney(30000),
+            totalMonthlyChargeCents: toMoney(30000),
+            principalAmountCents: toMoney(50000),
+            interestAmountCents: toMoney(10000),
+            installmentScheduleMode: 'VARIABLE',
+            customInstallmentAmountsCents: [toMoney(20000), toMoney(40000)],
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+        'obl-with-inst': {
+          ...sampleObligation,
+          id: 'obl-with-inst',
+          subcategory: 'ConCuotas',
+          installmentAmountCents: toMoney(10000),
+          totalInstallments: 2,
+        },
+      },
+      installments: {
+        'inst-1': {
+          id: 'inst-1',
+          obligationId: 'obl-with-inst',
+          installmentNumber: 1,
+          dueDate: '2026-09-10',
+          amountCents: toMoney(10000),
+          status: 'PENDING',
+        },
+        'inst-2': {
+          id: 'inst-2',
+          obligationId: 'obl-with-inst',
+          installmentNumber: 2,
+          dueDate: '2026-10-10',
+          amountCents: toMoney(10000),
+          status: 'PAID',
+        },
+      },
+      isLoaded: true,
+    })
+
+    render(<ObligationsList />)
+
+    // Variable range & Cap/Int breakdown in list view
+    expect(screen.getByText('cuotas variables')).toBeInTheDocument()
+    expect(screen.getByText(/Cap\. \$50\.000 \+ Int\. \$10\.000/)).toBeInTheDocument()
+
+    // Search non-matching query -> empty search state & clear button
+    const searchInput = screen.getByPlaceholderText(/Buscar por nombre, detalle/i)
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-existe' } })
+    expect(screen.getByText('No hay resultados para tu búsqueda')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }))
+    expect(screen.getByText('SinTipo')).toBeInTheDocument()
+
+    // Deudas filter includes undefined type
+    fireEvent.click(screen.getByRole('button', { name: /Deudas/i }))
+    expect(screen.getByText('SinTipo')).toBeInTheDocument()
+    expect(screen.queryByText('alícia')).not.toBeInTheDocument()
+
+    // Terceros -> contact filter matches by normalized name; Todos los terceros resets direction
+    fireEvent.click(screen.getByRole('button', { name: /Terceros/i }))
+    fireEvent.change(screen.getByLabelText('Filtrar por persona o acreedor'), {
+      target: { value: alice.id },
+    })
+    expect(screen.getByText('alícia')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Me deben/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Todos los terceros/i }))
+
+    // Switch to grid view and verify variable range, cardIssuer, Cap/Int, then switch back to list view
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en tarjetas' }))
+    expect(screen.getByText(/\(variables\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Visa BCI/)).toBeInTheDocument()
+    expect(screen.getByText(/Cap\. \$50\.000 \+ Int\. \$10\.000/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en listado' }))
+    expect(screen.getByText('cuotas variables')).toBeInTheDocument()
+  })
+
+  it('covers expense variants, WhatsApp copy in list and grid, and modals open/close', () => {
+    vi.useFakeTimers()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    useObligationsStore.setState({
+      obligations: {
+        'obl-exp-indef': {
+          ...sampleObligation,
+          id: 'obl-exp-indef',
+          type: 'EXPENSE',
+          subcategory: 'Luz',
+          isRecurringIndefinite: true,
+          totalInstallments: 12,
+        },
+        'obl-exp-single-unpaid': {
+          ...sampleObligation,
+          id: 'obl-exp-single-unpaid',
+          type: 'EXPENSE',
+          subcategory: 'Multa',
+          isRecurringIndefinite: false,
+          totalInstallments: 1,
+        },
+        'obl-exp-single-paid': {
+          ...sampleObligation,
+          id: 'obl-exp-single-paid',
+          type: 'EXPENSE',
+          subcategory: 'Farmacia',
+          isRecurringIndefinite: false,
+          totalInstallments: 1,
+        },
+        'obl-exp-fixed': {
+          ...sampleObligation,
+          id: 'obl-exp-fixed',
+          type: 'EXPENSE',
+          subcategory: 'Curso Inglés',
+          isRecurringIndefinite: false,
+          totalInstallments: 6,
+        },
+        'obl-p2p-loan': {
+          ...sampleObligation,
+          id: 'obl-p2p-loan',
+          type: 'P2P_DEBT',
+          subcategory: 'Lucas',
+          detail: 'Préstamo viaje',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_GIVEN',
+            thirdPartyName: 'Lucas',
+            productDescription: 'Préstamo viaje',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+        },
+        'obl-p2p-card': {
+          ...sampleObligation,
+          id: 'obl-p2p-card',
+          type: 'P2P_DEBT',
+          subcategory: 'Elena',
+          detail: 'Notebook',
+          p2pMetadata: {
+            role: 'LENT_MY_CARD',
+            thirdPartyName: 'Elena',
+            cardIssuer: 'CMR',
+            productDescription: 'Notebook',
+            baseInstallmentAmountCents: toMoney(100000),
+            totalMonthlyChargeCents: toMoney(100000),
+          },
+        },
+      },
+      installments: {
+        'inst-paid-single': {
+          id: 'inst-paid-single',
+          obligationId: 'obl-exp-single-paid',
+          installmentNumber: 1,
+          dueDate: '2026-09-10',
+          amountCents: toMoney(100000),
+          status: 'PAID',
+        },
+      },
+      isLoaded: true,
+    })
+
+    render(<ObligationsList />)
+
+    // List view expense badges
+    expect(screen.getByText('💡 Gasto Fijo')).toBeInTheDocument()
+    expect(screen.getAllByText('⚡ Momentáneo')).toHaveLength(2)
+    expect(screen.getByText('🗓️ Plazo Fijo')).toBeInTheDocument()
+    expect(screen.getByText('✅ Pagado')).toBeInTheDocument()
+    expect(screen.getByText('Continuo')).toBeInTheDocument()
+
+    // WhatsApp copy in list view (both DIRECT_LOAN_GIVEN and LENT_MY_CARD with cardIssuer)
+    const waBtnsList = screen.getAllByTitle('Copiar cobro WhatsApp para el tercero')
+    expect(waBtnsList).toHaveLength(2)
+    fireEvent.click(waBtnsList[0]!)
+    fireEvent.click(waBtnsList[1]!)
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(writeText.mock.calls[0]?.[0]).toContain('por el préstamo de')
+    expect(writeText.mock.calls[1]?.[0]).toContain('(CMR)')
+    act(() => {
+      vi.advanceTimersByTime(2600)
+    })
+
+    // Open & close New Obligation modal
+    fireEvent.click(screen.getByRole('button', { name: /Nueva Obligación/i }))
+    expect(screen.getByRole('button', { name: /Cancelar/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar/i }))
+
+    // Open & close Edit modal from list view
+    fireEvent.click(screen.getAllByTitle('Editar obligación')[0]!)
+    expect(screen.getByText(/Editar Obligación/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar/i }))
+
+    // Open & close Category Settings modal
+    fireEvent.click(screen.getByRole('button', { name: /Configurar Categorías/i }))
+    expect(screen.getByText('Configuración de Categorías')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    // Switch to grid view and test expense variants, WhatsApp copy, edit, delete
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en tarjetas' }))
+    expect(screen.getByText('Monto mensual estimado:')).toBeInTheDocument()
+    expect(screen.getAllByText('Monto puntual:')).toHaveLength(2)
+    expect(screen.getByText('Monto mensual:')).toBeInTheDocument()
+    expect(screen.getByText(/Pagado \(Día/)).toBeInTheDocument()
+    expect(screen.getByText(/Pago puntual \(Día/)).toBeInTheDocument()
+
+    const waBtnGrid = screen.getAllByRole('button', { name: /Copiar Cobro WhatsApp/i })[0]!
+    fireEvent.click(waBtnGrid)
+    expect(writeText).toHaveBeenCalledTimes(3)
+
+    // Edit in grid view
+    fireEvent.click(screen.getAllByTitle('Editar obligación')[0]!)
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar/i }))
+
+    // Delete in grid view
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar' })[0]!)
+    expect(screen.queryByText('Luz')).not.toBeInTheDocument()
+
+    vi.useRealTimers()
   })
 })

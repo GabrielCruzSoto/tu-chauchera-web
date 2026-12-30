@@ -220,9 +220,9 @@ export const IncomeModal: React.FC<IncomeModalProps> = ({
 
             {/* Estado del Ingreso: Real vs Estimado */}
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <p className="block text-xs font-medium text-slate-300 mb-1.5">
                 Estado del Ingreso
-              </label>
+              </p>
               <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
                 <button
                   type="button"

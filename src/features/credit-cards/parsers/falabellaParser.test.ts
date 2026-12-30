@@ -176,4 +176,39 @@ describe('falabellaParser', () => {
       amountCents: 894,
     })
   })
+
+  it('covers vencimiento inside filtered line, empty description fallback, and fecha de cierre metadata', () => {
+    const result = parseFalabellaStatementText(`
+      Puntos Pagar hasta 05/08/2026
+      Pagar hasta sin fecha
+      Fecha de Cierre: 20/07/2026
+      Fecha de Cierre: sin fecha
+      Total a pagar: $ 50.000
+      Total a pagar: sin monto
+      00/05/2026 INVALID DAY 01/01 1.000
+      10/07/2026
+      11/07/2026 01/01 $ 9.990
+      12/07/2026 TIENDA X xyz-2026 15.000
+      13/07/2026 TIENDA SIN MONTO
+      14/07/2026 TIENDA SIMPLE 03/12 SIN MONTO
+      15/07/2026 TIENDA UN MONTO 12.000 01/03 jun-2026
+    `)
+    expect(result.dueDate).toBe('2026-08-05')
+    expect(result.closingDate).toBe('2026-07-20')
+    expect(result.totalBilledCents).toBe(50000)
+
+    const emptyDescTx = result.transactions.find(t => t.date === '2026-07-11')
+    expect(emptyDescTx?.description).toBe('Compra CMR Falabella')
+    expect(emptyDescTx?.amountCents).toBe(9990)
+
+    const unknownMonthTx = result.transactions.find(t => t.date === '2026-07-12')
+    expect(unknownMonthTx?.firstInstallmentPeriod).toBeUndefined()
+    expect(unknownMonthTx?.amountCents).toBe(15000)
+
+    const oneAmtTx = result.transactions.find(t => t.date === '2026-07-15')
+    expect(oneAmtTx?.amountCents).toBe(12000)
+
+    expect(result.transactions.find(t => t.date === '2026-07-13')).toBeUndefined()
+    expect(result.transactions.find(t => t.date === '2026-07-14')).toBeUndefined()
+  })
 })

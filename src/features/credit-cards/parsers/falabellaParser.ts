@@ -1,4 +1,10 @@
 import { toMoney, type Money } from '@/shared/types/money'
+import {
+  extractTrailingAmounts,
+  stripTrailingNumberTokens,
+  stripTrailingPlasticMarker,
+  trimEdgeSymbols,
+} from './textSanitizers'
 
 export interface ParsedStatementTransaction {
   id: string
@@ -110,8 +116,8 @@ export function parseFalabellaStatementText(rawText: string): ParsedStatementRes
     ) {
       const amountMatch = line.match(/(?:\$|\b)([\d.]+)/)
       if (amountMatch?.[1]) {
-        const cleanAmount = parseInt(amountMatch[1].replace(/\./g, ''), 10)
-        if (!isNaN(cleanAmount)) {
+        const cleanAmount = Number.parseInt(amountMatch[1].replace(/\./g, ''), 10)
+        if (!Number.isNaN(cleanAmount)) {
           totalBilledCents = toMoney(cleanAmount)
         }
       }
@@ -157,8 +163,8 @@ export function parseFalabellaStatementText(rawText: string): ParsedStatementRes
     let hasInstallment = false
 
     if (instMatch?.[1] && instMatch[2]) {
-      currentInst = parseInt(instMatch[1], 10)
-      totalInst = parseInt(instMatch[2], 10)
+      currentInst = Number.parseInt(instMatch[1], 10)
+      totalInst = Number.parseInt(instMatch[2], 10)
       hasInstallment = true
     }
 
@@ -183,48 +189,43 @@ export function parseFalabellaStatementText(rawText: string): ParsedStatementRes
       const afterInst = restOfLine.substring(instIndex + instMatch[0].length).trim()
 
       // In official CMR tables, beforeInst has: [Desc] [Plastic T/A]? [Monto Operacion] [Monto Total a Pagar]
-      const trailingAmountsMatch = beforeInst.match(/(?:\s+[TA])?\s+([\d.]+)(?:\s+([\d.]+))?$/)
-      if (trailingAmountsMatch?.[1]) {
-        const num1 = parseInt(trailingAmountsMatch[1].replace(/\./g, ''), 10)
-        const num2 = trailingAmountsMatch[2]
-          ? parseInt(trailingAmountsMatch[2].replace(/\./g, ''), 10)
-          : undefined
+      const trailingAmounts = extractTrailingAmounts(beforeInst)
+      if (trailingAmounts) {
         // If two numbers, num2 is Monto Total a Pagar (including interest). Otherwise num1.
-        numericAmount = num2 !== undefined && !isNaN(num2) ? num2 : num1
-        description = beforeInst.substring(0, trailingAmountsMatch.index).trim()
+        numericAmount =
+          trailingAmounts.num2 !== undefined && !Number.isNaN(trailingAmounts.num2)
+            ? trailingAmounts.num2
+            : trailingAmounts.num1
+        description = trailingAmounts.description
       } else {
         // Fallback: amount might be after the installment (e.g. simple format "03/12 $ 45.990")
         description = beforeInst
         const afterAmountMatch = afterInst.match(/(?:\$|\b)([\d.]+)\s*$/)
         if (afterAmountMatch?.[1]) {
-          numericAmount = parseInt(afterAmountMatch[1].replace(/\./g, ''), 10)
+          numericAmount = Number.parseInt(afterAmountMatch[1].replace(/\./g, ''), 10)
         }
       }
 
-      description = description.replace(/\s+[TA]$/, '').trim()
+      description = stripTrailingPlasticMarker(description)
     } else {
       // Single payment or tax/charge without installment
       const trailingAmountMatch = restOfLine.match(/(?:\$|\b)([\d.]+)\s*$/)
       if (trailingAmountMatch?.[1]) {
-        numericAmount = parseInt(trailingAmountMatch[1].replace(/\./g, ''), 10)
+        numericAmount = Number.parseInt(trailingAmountMatch[1].replace(/\./g, ''), 10)
         let remaining = restOfLine
           .substring(0, restOfLine.length - trailingAmountMatch[0].length)
           .trim()
         remaining = remaining.replace(/\b[a-z]{3}-\d{4}\b/i, '').trim()
-        let clean = remaining.replace(/\s+[\d.]+(\s+[\d.]+)*\s*$/, '').trim()
-        clean = clean.replace(/\s+[TA]\s*$/, '').trim()
+        let clean = stripTrailingNumberTokens(remaining)
+        clean = stripTrailingPlasticMarker(clean)
         description = clean
       }
     }
 
-    if (isNaN(numericAmount) || numericAmount <= 0) continue
+    if (Number.isNaN(numericAmount) || numericAmount <= 0) continue
 
     // Clean up description symbols, repeated spaces and punctuation
-    description = description
-      .replace(/^[$\s-]+/, '')
-      .replace(/[$\s-]+$/, '')
-      .replace(/\s{2,}/g, ' ')
-      .trim()
+    description = trimEdgeSymbols(description).replace(/\s{2,}/g, ' ').trim()
 
     if (!description) {
       description = 'Compra CMR Falabella'

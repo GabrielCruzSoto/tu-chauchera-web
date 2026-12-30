@@ -94,4 +94,84 @@ describe('CategoryManagerTab', () => {
     expect(screen.getByText(/eliminada exitosamente/i)).toBeInTheDocument()
     expect(useObligationsStore.getState().categories['cat-servicios']).toBeUndefined()
   })
+
+  it('validates empty name, duplicate name, and dismisses alerts', () => {
+    render(<CategoryManagerTab />)
+
+    // Empty name
+    fireEvent.click(screen.getByRole('button', { name: /agregar/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/no puede estar vacío/i)
+    fireEvent.click(screen.getByRole('button', { name: /cerrar mensaje de error/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    // Duplicate name (case-insensitive)
+    fireEvent.change(screen.getByPlaceholderText(/ej\. gimnasio/i), {
+      target: { value: 'servicios básicos' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /agregar/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/ya existe una categoría/i)
+  })
+
+  it('edits category name and color, cancels edit, and deletes while editing', () => {
+    render(<CategoryManagerTab />)
+
+    const serviciosRow = screen.getByTestId('category-row-cat-servicios')
+    fireEvent.click(serviciosRow.querySelector('button:first-child')!)
+    expect(screen.getByText(/editar categoría/i)).toBeInTheDocument()
+
+    // Cancel edit
+    fireEvent.click(screen.getByRole('button', { name: /cancelar edición/i }))
+    expect(screen.getByText(/nueva categoría/i)).toBeInTheDocument()
+
+    // Edit again, pick a color, save
+    fireEvent.click(serviciosRow.querySelector('button:first-child')!)
+    const colorButtons = screen.getByRole('group', { name: /color de identificación/i }).querySelectorAll('button')
+    if (colorButtons[1]) fireEvent.click(colorButtons[1])
+    fireEvent.change(screen.getByPlaceholderText(/ej\. gimnasio/i), {
+      target: { value: 'Servicios Hogar' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^guardar$/i }))
+    expect(screen.getByText('Servicios Hogar')).toBeInTheDocument()
+
+    // Delete the category while editing it
+    const updatedRow = screen.getByTestId('category-row-cat-servicios')
+    fireEvent.click(updatedRow.querySelector('button:first-child')!)
+    fireEvent.click(updatedRow.querySelector('button:last-child')!)
+    expect(useObligationsStore.getState().categories['cat-servicios']).toBeUndefined()
+    expect(screen.getByText(/nueva categoría/i)).toBeInTheDocument()
+  })
+
+  it('handles category without explicit color and allows dismissing success toast', () => {
+    useObligationsStore.setState({
+      categories: {
+        'cat-nocolor': {
+          id: 'cat-nocolor',
+          name: 'Sin Color',
+          color: '',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+      obligations: {},
+    })
+
+    render(<CategoryManagerTab />)
+    const row = screen.getByTestId('category-row-cat-nocolor')
+    fireEvent.click(row.querySelector('button:first-child')!)
+    expect(screen.getByDisplayValue('Sin Color')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText(/ej\. gimnasio/i), {
+      target: { value: 'Otro Color' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    // Creating a new category shows the dismissible success toast
+    fireEvent.change(screen.getByPlaceholderText(/ej\. gimnasio/i), {
+      target: { value: 'Nueva Toast' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /agregar/i }))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /cerrar mensaje de confirmación/i }))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
 })

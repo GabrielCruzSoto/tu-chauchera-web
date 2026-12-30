@@ -103,4 +103,82 @@ describe('QuickExpenseModal', () => {
     expect(onSuccess).toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
   })
+
+  it('closes on Escape key and backdrop click, ignoring other keys and inner clicks', () => {
+    const onClose = vi.fn()
+    render(<QuickExpenseModal isOpen={true} onClose={onClose} />)
+
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog.firstElementChild!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(dialog)
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('selects default category once categories load asynchronously', () => {
+    useObligationsStore.setState({ categories: {} })
+    const { rerender } = render(<QuickExpenseModal isOpen={true} onClose={vi.fn()} />)
+
+    const catSelect = screen.getByLabelText(/Categoría/i) as HTMLSelectElement
+    expect(catSelect.options).toHaveLength(0)
+
+    useObligationsStore.setState({
+      categories: {
+        'cat-salud': {
+          id: 'cat-salud',
+          name: 'Salud',
+          color: 'rose',
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+    })
+    rerender(<QuickExpenseModal isOpen={true} onClose={vi.fn()} />)
+    expect(screen.getByLabelText(/Categoría/i)).toHaveValue('cat-salud')
+  })
+
+  it('handles Transferencia and Débito toggles, date, notes, clearing amount, and blocks invalid submit', () => {
+    const onClose = vi.fn()
+    const { container } = render(<QuickExpenseModal isOpen={true} onClose={onClose} />)
+
+    const form = container.querySelector('form')!
+    fireEvent.submit(form)
+    expect(Object.values(useObligationsStore.getState().obligations)).toHaveLength(0)
+    expect(onClose).not.toHaveBeenCalled()
+
+    const amountInput = screen.getByLabelText(/Monto del Gasto/i)
+    fireEvent.change(amountInput, { target: { value: '15000' } })
+    fireEvent.change(amountInput, { target: { value: '' } })
+    expect(amountInput).toHaveValue(null)
+    fireEvent.change(amountInput, { target: { value: '15000' } })
+
+    fireEvent.change(screen.getByLabelText(/Descripción \/ Comercio/i), {
+      target: { value: 'Farmacia' },
+    })
+    fireEvent.change(screen.getByLabelText(/Fecha/i), { target: { value: '2026-03-10' } })
+    fireEvent.change(screen.getByLabelText(/Detalle \/ Comprobante/i), {
+      target: { value: 'Boleta #551' },
+    })
+
+    // Switch Transferencia -> Débito -> Transferencia
+    fireEvent.click(screen.getByRole('button', { name: /Transf\./i }))
+    fireEvent.click(screen.getByRole('button', { name: /Débito/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Transf\./i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Gasto/i }))
+
+    const created = Object.values(useObligationsStore.getState().obligations)
+    expect(created).toHaveLength(1)
+    expect(created[0]?.detail).toContain('Transferencia')
+    expect(created[0]?.detail).toContain('Boleta #551')
+    expect(created[0]?.startDate).toBe('2026-03-10')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

@@ -1,9 +1,11 @@
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { MonthlyInstallmentsView } from './MonthlyInstallmentsView'
 import { useObligationsStore } from '../store/obligationsSlice'
+import { usePaymentsStore } from '../store/paymentsSlice'
 import { useIncomeStore } from '@/features/income/store/incomeSlice'
+import { useSettingsStore } from '@/features/settings/store/settingsSlice'
 import { toMoney } from '@/shared/types/money'
 import { getLocalPeriod } from '@/shared/utils/date'
 import type { Obligation, Installment } from '@/shared/types/domain'
@@ -442,5 +444,290 @@ describe('MonthlyInstallmentsView Status Filters', () => {
 
     // Cascading running balance in table for first installment: 500.000 - 100.000 = $400.000 remaining
     expect(screen.getByText('$400.000')).toBeInTheDocument()
+  })
+
+  it('navigates months, switches tabs, handles search/reset, custom budget period, and empty state', () => {
+    const prevPrefs = useSettingsStore.getState().preferences
+    useSettingsStore.setState({
+      preferences: {
+        ...prevPrefs,
+        budgetPeriod: { mode: 'CUSTOM_DAY', startDay: 10 },
+      },
+    })
+
+    render(<MonthlyInstallmentsView />)
+
+    // Custom period label shown
+    expect(screen.getByText(/\d{1,2}\s+\w+\s+–\s+\d{1,2}\s+\w+/)).toBeInTheDocument()
+
+    // Search matching and non-matching
+    const searchInput = screen.getByLabelText(/Buscar por obligación/i)
+    fireEvent.change(searchInput, { target: { value: 'Crédito Banco' } })
+    expect(screen.getByText('PAGADO')).toBeInTheDocument()
+
+    fireEvent.change(searchInput, { target: { value: 'no-match-xyz' } })
+    expect(screen.getByText(/No se encontraron cuotas con el filtro seleccionado/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar todas las cuotas del mes/i }))
+    expect(screen.getByText('PAGADO')).toBeInTheDocument()
+
+    // Filter to Todas
+    fireEvent.click(screen.getByRole('button', { name: /No Pagadas/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^Todas \(/i }))
+    expect(screen.getByText('PAGADO')).toBeInTheDocument()
+
+    // Switch tabs to Ventanas de Pago & back to Listado de Cuotas
+    fireEvent.click(screen.getByRole('tab', { name: /Ventanas de Pago/i }))
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Listado de Cuotas/i }))
+    expect(screen.getByRole('table')).toBeInTheDocument()
+
+    // Navigate prev / next month
+    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }))
+    expect(screen.getByText(/No hay cuotas programadas para/i)).toBeInTheDocument()
+
+    useSettingsStore.setState({ preferences: prevPrefs })
+  })
+
+  it('copies WhatsApp reminder with surcharges, handles P2P badges, deficit, expense, renegotiated, and modals', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    const revertSpy = vi.spyOn(usePaymentsStore.getState(), 'revertToPending')
+
+    useIncomeStore.setState({
+      incomes: {
+        'inc-low': {
+          id: 'inc-low',
+          description: 'Ingreso bajo',
+          amountCents: toMoney(10000),
+          type: 'FIXED',
+          status: 'REAL',
+          period: currentMonthStr,
+          createdAt: '',
+        },
+      },
+      isLoaded: true,
+    })
+
+    const expObl: Obligation = {
+      ...sampleObl,
+      id: 'obl-exp',
+      type: 'EXPENSE',
+      subcategory: 'Agua Potable',
+      detail: 'Cuenta agua',
+    }
+    const p2pLoanGiven: Obligation = {
+      ...sampleObl,
+      id: 'obl-loan-given',
+      type: 'P2P_DEBT',
+      subcategory: 'Martín',
+      detail: 'Préstamo auto',
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_GIVEN',
+        thirdPartyName: 'Martín',
+        cardIssuer: 'Banco Chile',
+        productDescription: 'Préstamo auto',
+        baseInstallmentAmountCents: toMoney(40000),
+        totalMonthlyChargeCents: toMoney(45000),
+        surcharges: {
+          includeMaintenanceFee: true,
+          maintenanceFeeAmountCents: toMoney(3000),
+          includeOneTimeCommission: true,
+          totalCommissionCents: toMoney(2000),
+        },
+      },
+    }
+    const p2pUsedCard: Obligation = {
+      ...sampleObl,
+      id: 'obl-used-card',
+      type: 'P2P_DEBT',
+      subcategory: 'Laura',
+      detail: 'TV',
+      p2pMetadata: {
+        role: 'USED_THEIR_CARD',
+        thirdPartyName: 'Laura',
+        productDescription: 'TV',
+        baseInstallmentAmountCents: toMoney(20000),
+        totalMonthlyChargeCents: toMoney(20000),
+      },
+    }
+    const p2pLoanTaken: Obligation = {
+      ...sampleObl,
+      id: 'obl-loan-taken',
+      type: 'P2P_DEBT',
+      subcategory: 'Pedro',
+      detail: 'Viaje',
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyName: 'Pedro',
+        productDescription: 'Viaje',
+        baseInstallmentAmountCents: toMoney(15000),
+        totalMonthlyChargeCents: toMoney(15000),
+      },
+    }
+    const p2pUnknown: Obligation = {
+      ...sampleObl,
+      id: 'obl-unknown-p2p',
+      type: 'P2P_DEBT',
+      subcategory: 'Otro',
+      detail: 'Varios',
+    }
+
+    useObligationsStore.setState({
+      obligations: {
+        'obl-1': sampleObl,
+        'obl-exp': expObl,
+        'obl-loan-given': p2pLoanGiven,
+        'obl-used-card': p2pUsedCard,
+        'obl-loan-taken': p2pLoanTaken,
+        'obl-unknown-p2p': p2pUnknown,
+      },
+      installments: {
+        'inst-orphan': {
+          id: 'inst-orphan',
+          obligationId: 'missing-obl',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-03`,
+          amountCents: toMoney(1000),
+          status: 'PENDING',
+        },
+        'inst-deleted': {
+          id: 'inst-deleted',
+          obligationId: 'obl-1',
+          installmentNumber: 9,
+          dueDate: `${currentMonthStr}-03`,
+          amountCents: toMoney(1000),
+          status: 'DELETED',
+        },
+        'inst-reneg': {
+          id: 'inst-reneg',
+          obligationId: 'obl-1',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-04`,
+          amountCents: toMoney(20000),
+          status: 'RENEGOTIATED',
+        },
+        'inst-exp': {
+          id: 'inst-exp',
+          obligationId: 'obl-exp',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-12`,
+          amountCents: toMoney(20000),
+          status: 'PENDING',
+        },
+        'inst-loan-given': {
+          id: 'inst-loan-given',
+          obligationId: 'obl-loan-given',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-14`,
+          amountCents: toMoney(45000),
+          status: 'PENDING',
+        },
+        'inst-used-card': {
+          id: 'inst-used-card',
+          obligationId: 'obl-used-card',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-15`,
+          amountCents: toMoney(20000),
+          status: 'PENDING',
+        },
+        'inst-loan-taken': {
+          id: 'inst-loan-taken',
+          obligationId: 'obl-loan-taken',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-16`,
+          amountCents: toMoney(15000),
+          status: 'PENDING',
+        },
+        'inst-unknown-p2p': {
+          id: 'inst-unknown-p2p',
+          obligationId: 'obl-unknown-p2p',
+          installmentNumber: 1,
+          dueDate: `${currentMonthStr}-17`,
+          amountCents: toMoney(5000),
+          status: 'PENDING',
+        },
+        'inst-paid-undo': {
+          id: 'inst-paid-undo',
+          obligationId: 'obl-1',
+          installmentNumber: 2,
+          dueDate: `${currentMonthStr}-18`,
+          amountCents: toMoney(10000),
+          status: 'PAID',
+          paidDate: `${currentMonthStr}-18`,
+          period: currentMonthStr,
+        },
+        'inst-old-rollover': {
+          id: 'inst-old-rollover',
+          obligationId: 'obl-1',
+          installmentNumber: 3,
+          dueDate: '2024-01-05',
+          originalDueDate: '2023-12-05',
+          amountCents: toMoney(10000),
+          status: 'PENDING',
+          isOverdueRollover: true,
+        },
+      },
+    })
+
+    render(<MonthlyInstallmentsView />)
+
+    // Badges and deficit
+    expect(screen.getByText('RENEGOCIADO')).toBeInTheDocument()
+    expect(screen.getByText('Recurrente')).toBeInTheDocument()
+    expect(screen.getByText('🤝 Préstamo Otorgado (Cobro)')).toBeInTheDocument()
+    expect(screen.getByText('🛍️ Usé Tarjeta (Pago)')).toBeInTheDocument()
+    expect(screen.getByText('🤝 Préstamo Recibido (Pago)')).toBeInTheDocument()
+    expect(screen.getByText('👥 P2P')).toBeInTheDocument()
+    expect(screen.getAllByText('⚠️ Déficit').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Orig: 2023-12-05/)).toBeInTheDocument()
+
+    // WhatsApp copy with surcharges
+    const waBtn = screen.getByTitle('Copiar Recordatorio WhatsApp')
+    fireEvent.click(waBtn)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText.mock.calls[0]?.[0]).toContain('Mantención tarjeta')
+    expect(writeText.mock.calls[0]?.[0]).toContain('Impuesto / Comisión')
+    expect(writeText.mock.calls[0]?.[0]).toContain('por el préstamo de')
+    act(() => {
+      vi.advanceTimersByTime(2600)
+    })
+
+    // Open & close PaymentModal via Pagar button
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pagar' })[0]!)
+    expect(screen.getByRole('heading', { name: /Registrar Pago de Cuota/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    // Open & close RenegotiationModal via Repactar button
+    fireEvent.click(screen.getAllByRole('button', { name: 'Repactar' })[0]!)
+    expect(screen.getByRole('heading', { name: /Refinanciar \/ Repactar Deuda/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    // Undo paid installment via Deshacer pago
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer pago' }))
+    expect(revertSpy).toHaveBeenCalledWith('inst-paid-undo')
+
+    // Move to previous month -> Undo (hits PREVIOUS undo branch) -> close banner
+    fireEvent.click(screen.getAllByRole('button', { name: /Pasar a mes anterior/i })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }))
+
+    // Postpone and let timeout auto-clear banner
+    fireEvent.click(screen.getAllByRole('button', { name: /Pasar a mes siguiente/i })[0]!)
+    expect(screen.getByText(/Cuota pasada al mes siguiente/i)).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(6100)
+    })
+    expect(screen.queryByText(/Cuota pasada al mes siguiente/i)).not.toBeInTheDocument()
+
+    // Move to previous month and let timeout auto-clear banner
+    fireEvent.click(screen.getAllByRole('button', { name: /Pasar a mes anterior/i })[0]!)
+    expect(screen.getByText(/Cuota movida al mes anterior/i)).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(6100)
+    })
+    expect(screen.queryByText(/Cuota movida al mes anterior/i)).not.toBeInTheDocument()
   })
 })

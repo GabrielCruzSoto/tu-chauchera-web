@@ -163,4 +163,111 @@ describe('ContactSettingsModal', () => {
       useObligationsStore.getState().obligations['obl-legacy']?.p2pMetadata?.thirdPartyContactId,
     ).toBe(contacts[0]?.id)
   })
+
+  it('closes on Escape key and ignores other keys', () => {
+    const onClose = vi.fn()
+    render(<ContactSettingsModal onClose={onClose} />)
+
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('sorts contacts alphabetically, adds without callback, validates empty name, and dismisses banners', () => {
+    useObligationsStore.getState().addContact({ name: 'Zacarías' })
+    useObligationsStore.getState().addContact({ name: 'Ana', relationship: 'Amiga', notes: 'Banco Chile' })
+
+    render(<ContactSettingsModal onClose={vi.fn()} />)
+
+    // Empty name validation error & dismiss
+    fireEvent.click(screen.getByRole('button', { name: '+ Registrar Persona' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/no puede estar vacío/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje de error' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    // Register without onContactSelected -> shows success status & dismiss
+    fireEvent.change(screen.getByLabelText(/Nombre completo \/ Alias/i), {
+      target: { value: 'Bruno' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '+ Registrar Persona' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/agregado correctamente/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje de confirmación' }))
+    expect(screen.queryByText(/agregado correctamente/i)).not.toBeInTheDocument()
+
+    // Similar contact click without onContactSelected enters edit mode and shows relationship
+    fireEvent.change(screen.getByLabelText(/Nombre completo \/ Alias/i), {
+      target: { value: 'Anna' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar "Ana"' }))
+    expect(screen.getByText('Editar Persona / Acreedor')).toBeInTheDocument()
+  })
+
+  it('deletes an unused contact including while editing it, and handles legacy import returning empty', () => {
+    const c1 = useObligationsStore.getState().addContact({ name: 'Camila', relationship: 'Amiga' })
+    const c2 = useObligationsStore.getState().addContact({ name: 'Diego' })
+
+    const onSelect = vi.fn()
+    render(<ContactSettingsModal onClose={vi.fn()} onContactSelected={onSelect} />)
+
+    // Select button when onContactSelected is provided
+    fireEvent.click(screen.getAllByRole('button', { name: 'Seleccionar' })[0]!)
+    expect(onSelect).toHaveBeenCalledWith(c1)
+
+    // Similar contact with relationship shown
+    fireEvent.change(screen.getByLabelText(/Nombre completo \/ Alias/i), {
+      target: { value: 'Camil' },
+    })
+    expect(screen.getByText(/Camila \(Amiga\)/)).toBeInTheDocument()
+
+    // Edit c2 then delete c2 -> resets edit form
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[1]!)
+    expect(screen.getByText('Editar Persona / Acreedor')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar' })[1]!)
+    expect(useObligationsStore.getState().contacts[c2.id]).toBeUndefined()
+    expect(screen.getByText('Nueva Persona / Acreedor')).toBeInTheDocument()
+
+    // Delete c1 while NOT editing
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
+    expect(useObligationsStore.getState().contacts[c1.id]).toBeUndefined()
+  })
+
+  it('shows linked message when importLegacyContacts returns empty array', () => {
+    const spy = vi.spyOn(useObligationsStore.getState(), 'importLegacyContacts').mockReturnValue([])
+    useObligationsStore.setState({
+      obligations: {
+        'obl-legacy': {
+          id: 'obl-legacy',
+          type: 'P2P_DEBT',
+          categoryId: 'cat-1',
+          subcategory: 'Pedro',
+          detail: 'Préstamo',
+          totalAmountCents: toMoney(10000),
+          totalInstallments: 1,
+          currentInstallment: 1,
+          installmentAmountCents: toMoney(10000),
+          startDate: '2026-01-01',
+          dueDay: 10,
+          status: 'PENDING',
+          p2pMetadata: {
+            role: 'DIRECT_LOAN_TAKEN',
+            thirdPartyName: 'Pedro',
+            productDescription: 'Préstamo',
+            baseInstallmentAmountCents: toMoney(10000),
+            totalMonthlyChargeCents: toMoney(10000),
+          },
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+    })
+
+    render(<ContactSettingsModal onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Importar y vincular \(1\)/i }))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Se vincularon tus obligaciones previas con los registros existentes/i,
+    )
+    spy.mockRestore()
+  })
 })

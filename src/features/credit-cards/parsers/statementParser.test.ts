@@ -70,4 +70,37 @@ describe('statementParser dispatcher', () => {
     expect(result.isSupported).toBe(false)
     expect(result.transactions).toHaveLength(0)
   })
+
+  it('handles ambiguous text matching both Tenpo and Falabella keywords and format fallbacks', () => {
+    // Unsupported hint still allows supported text when falabella/tenpo present
+    const withUnsupportedHint = parseStatementText(
+      'CMR FALABELLA 15/04/2026 TIENDA 01/01 $ 10.000',
+      'Santander',
+    )
+    expect(withUnsupportedHint.institution).toBe('BANCO_FALABELLA')
+
+    // Both Tenpo and Falabella mentioned -> Tenpo checked first and returned if it has txns
+    const bothTenpo = parseStatementText(
+      'CMR Tenpo\nnull 21/07/2026 UBER Digital $5.696 $5.696 00/00 $5.696',
+    )
+    expect(bothTenpo.institution).toBe('TENPO')
+    expect(bothTenpo.transactions).toHaveLength(1)
+
+    // Both mentioned, Falabella line format
+    const bothFalabella = parseStatementText(
+      'CMR Tenpo\n15/04/2026 FALABELLA PARQUE ARAUCO 03/12 $ 45.990',
+    )
+    expect(bothFalabella.transactions).toHaveLength(1)
+
+    // Neither institution keyword, falls back to Tenpo parser
+    const noKeywordTenpo = parseStatementText(
+      'null 21/07/2026 PAYU UBER Digital $5.696 $5.696 00/00 $5.696',
+    )
+    expect(noKeywordTenpo.institution).toBe('TENPO')
+    expect(noKeywordTenpo.transactions).toHaveLength(1)
+
+    // Unique keyword 'tarjeta de crédito digital' without 'tenpo'
+    const uniqueKeywordTenpo = parseStatementText('Tarjeta de Crédito Digital sin movimientos')
+    expect(uniqueKeywordTenpo.institution).toBe('TENPO')
+  })
 })

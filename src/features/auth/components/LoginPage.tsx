@@ -7,6 +7,9 @@ import {
 import { Spinner } from '@/shared/components/ui/Spinner'
 import { SupportModal } from '@/shared/components/ui/SupportModal'
 import { APP_SYSTEM_VERSION, CURRENT_SCHEMA_VERSION } from '@/shared/constants/version'
+import { BudgetPeriodSelector } from '@/features/settings/components/BudgetPeriodSelector'
+import { DEFAULT_BUDGET_PERIOD, isCustomBudgetPeriod } from '@/shared/utils/budgetPeriod'
+import type { BudgetPeriodConfig } from '@/shared/types/settings'
 
 export interface LoginPageProps {
   onOpenPrivacy?: (() => void) | undefined
@@ -29,6 +32,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriodConfig>(DEFAULT_BUDGET_PERIOD)
   const [localError, setLocalError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isSupportOpen, setIsSupportOpen] = useState(false)
@@ -83,7 +87,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
 
       setIsLoading(true)
       try {
-        await setupMasterPassword(password)
+        await setupMasterPassword(
+          password,
+          isCustomBudgetPeriod(budgetPeriod) ? budgetPeriod : undefined,
+        )
       } catch (err: unknown) {
         setLocalError(err instanceof Error ? err.message : 'Error al configurar la contraseña')
       } finally {
@@ -369,6 +376,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenPrivacy, onOpenTerms
                         placeholder="Repite tu contraseña"
                       />
                     </div>
+
+                    <BudgetPeriodSelector
+                      value={budgetPeriod}
+                      onChange={setBudgetPeriod}
+                      variant="onboarding"
+                    />
 
                     <button
                       type="submit"

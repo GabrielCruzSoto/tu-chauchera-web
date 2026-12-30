@@ -30,9 +30,9 @@ export function addMonthsToPeriod(period: Period, months: number): Period {
   const yearPart = parts[0]
   const monthPart = parts[1]
   if (!yearPart || !monthPart) return period
-  const year = parseInt(yearPart, 10)
-  const month = parseInt(monthPart, 10)
-  if (isNaN(year) || isNaN(month)) return period
+  const year = Number.parseInt(yearPart, 10)
+  const month = Number.parseInt(monthPart, 10)
+  if (Number.isNaN(year) || Number.isNaN(month)) return period
 
   const base = new Date(year, month - 1, 1)
   return format(addMonths(base, months), 'yyyy-MM')

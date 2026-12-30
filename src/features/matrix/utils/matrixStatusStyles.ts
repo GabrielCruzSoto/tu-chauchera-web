@@ -129,8 +129,10 @@ export function getCreditCardStatusForMatrix(
   todayStr: string,
   currentPeriod: Period,
   purchase?: CreditCardPurchase,
+  billingPeriod?: Period,
 ): MatrixCellStatus {
-  const isPaid = account?.paidPeriods?.includes(targetPeriod)
+  const effectiveBillingPeriod = billingPeriod ?? targetPeriod
+  const isPaid = account?.paidPeriods?.includes(effectiveBillingPeriod)
   if (isPaid) {
     return 'PAID'
   }
@@ -143,7 +145,10 @@ export function getCreditCardStatusForMatrix(
   }
 
   const dueDay = account?.dueDay ?? 5
-  const dueDate = `${targetPeriod}-${String(Math.min(28, dueDay)).padStart(2, '0')}`
+  const year = Number.parseInt(effectiveBillingPeriod.slice(0, 4), 10)
+  const month = Number.parseInt(effectiveBillingPeriod.slice(5, 7), 10)
+  const maxDay = !Number.isNaN(year) && !Number.isNaN(month) ? new Date(year, month, 0).getDate() : 28
+  const dueDate = `${effectiveBillingPeriod}-${String(Math.min(maxDay, dueDay)).padStart(2, '0')}`
 
   if (targetPeriod < currentPeriod || dueDate < todayStr) {
     return 'OVERDUE'

@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ObligationFormModal } from './ObligationFormModal'
 import { useObligationsStore } from '../store/obligationsSlice'
@@ -668,5 +668,324 @@ describe('ObligationFormModal Integration', () => {
       .sort((a, b) => a.installmentNumber - b.installmentNumber)
     expect(updatedInsts.map(i => i.amountCents)).toEqual([200000, 300000, 300000])
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('covers EXPENSE cadences (FIXED_MONTHS, INDEFINITE), due rules, editing, and modal Escape handling', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<ObligationFormModal onClose={onClose} />)
+
+    // Switch to Expense, then back to Debt, then Expense
+    fireEvent.click(screen.getByRole('button', { name: /Gasto Recurrente/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Deuda Financiera/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Gasto Recurrente/i }))
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Categoría' }), {
+      target: { value: 'cat-bancos' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Enel, VTR, Netflix/i), {
+      target: { value: 'Gimnasio' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Ej. 29990'), {
+      target: { value: '30000' },
+    })
+
+    // FIXED_MONTHS cadence and change months count
+    fireEvent.click(screen.getByRole('button', { name: /Plazo Acotado/i }))
+    fireEvent.change(screen.getByLabelText(/Cantidad de Meses/i), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText(/Cantidad de Meses/i), { target: { value: '0' } }) // falls back to 2
+
+    // Switch back to INDEFINITE, then FIXED_MONTHS
+    fireEvent.click(screen.getByRole('button', { name: /Recurrente Continuo/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Plazo Acotado/i }))
+    fireEvent.change(screen.getByLabelText(/Cantidad de Meses/i), { target: { value: '4' } })
+
+    // Change dueDay, dueRuleShift, startDate, then dueRuleKind to LAST_BUSINESS_DAY
+    fireEvent.change(screen.getByLabelText(/Día de Pago Mensual/i), { target: { value: '15' } })
+    fireEvent.change(screen.getByLabelText(/Ajuste por fin de semana o feriado/i), {
+      target: { value: 'NEXT_BUSINESS' },
+    })
+    fireEvent.change(screen.getByLabelText(/Fecha Inicio/i), { target: { value: '2026-07-01' } })
+    fireEvent.change(screen.getByLabelText(/Regla de día de pago/i), {
+      target: { value: 'LAST_BUSINESS_DAY' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+    const created = Object.values(useObligationsStore.getState().obligations)[0]!
+    expect(created.totalInstallments).toBe(4)
+    expect(created.totalAmountCents).toBe(120000)
+    expect(created.dueRule).toEqual({ kind: 'LAST_BUSINESS_DAY' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Edit existing EXPENSE
+    const expEdit: Obligation = {
+      ...created,
+      dueRule: { kind: 'FIXED_DAY', day: 12, shift: 'PREV_BUSINESS' },
+      type: undefined as unknown as Obligation['type'],
+      isRecurringIndefinite: true,
+    }
+    rerender(<ObligationFormModal obligationToEdit={expEdit} onClose={onClose} />)
+
+    // Open + Nueva categoría button and close via Escape/Cancelar (does not close parent)
+    fireEvent.click(screen.getByRole('button', { name: /\+ Nueva categoría/i }))
+    expect(screen.getByText('Configuración de Categorías')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    // Save edited expense
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+
+    // Pressing Escape on parent closes it
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
+  it('covers DEBT inputs: detail, installmentAmount, annualRate, paid/current sync, dueRule, startDate', () => {
+    const onClose = vi.fn()
+    render(<ObligationFormModal onClose={onClose} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Categoría' }), {
+      target: { value: 'cat-bancos' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Banco Estado/i), {
+      target: { value: 'Hipotecario' },
+    })
+    fireEvent.change(screen.getByLabelText(/Detalle \/ Descripción/i), {
+      target: { value: 'Depto centro' },
+    })
+    fireEvent.change(screen.getByLabelText(/Monto Total Deuda/i), {
+      target: { value: '1200000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Monto por Cuota/i), {
+      target: { value: '110000' },
+    })
+    fireEvent.change(screen.getByLabelText(/Tasa Anual \/ CAE/i), {
+      target: { value: '14.5' },
+    })
+    fireEvent.change(screen.getByLabelText(/Tasa Anual \/ CAE/i), {
+      target: { value: '' },
+    })
+    fireEvent.change(screen.getByLabelText(/Tasa Anual \/ CAE/i), {
+      target: { value: '12.3' },
+    })
+
+    // Paid / Current installment sync & reducing total below current
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText(/Cuotas Pagadas/i), { target: { value: '4' } })
+    expect(screen.getByLabelText(/Próxima Cuota/i)).toHaveValue(5)
+    fireEvent.change(screen.getByLabelText(/Próxima Cuota/i), { target: { value: '7' } })
+    expect(screen.getByLabelText(/Cuotas Pagadas/i)).toHaveValue(6)
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), { target: { value: '5' } })
+    expect(screen.getByLabelText(/Próxima Cuota/i)).toHaveValue(5)
+
+    // Due day, shift, start date, LAST_BUSINESS_DAY
+    fireEvent.change(screen.getByLabelText('Día de Pago'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText(/Ajuste por fin de semana o feriado/i), {
+      target: { value: 'NEXT_BUSINESS' },
+    })
+    fireEvent.change(screen.getByLabelText(/Fecha Inicio/i), { target: { value: '2026-05-01' } })
+    fireEvent.change(screen.getByLabelText(/Regla de día de pago/i), {
+      target: { value: 'LAST_BUSINESS_DAY' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Obligación' }))
+    const added = Object.values(useObligationsStore.getState().obligations)[0]!
+    expect(added.annualRatePercentage).toBe(12.3)
+    expect(added.currentInstallment).toBe(5)
+    expect(added.totalInstallments).toBe(5)
+    expect(added.dueRule).toEqual({ kind: 'LAST_BUSINESS_DAY' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers P2P surcharges (maintenance split modes, custom amount, commission modes) and cloning P2P productDescription', () => {
+    useObligationsStore.setState(prev => ({
+      categories: {
+        ...prev.categories,
+        'cat-terceros': {
+          id: 'cat-terceros',
+          name: 'Deudas con terceros',
+          color: 'amber',
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+    }))
+    const contact = useObligationsStore.getState().addContact({ name: 'Sofía' })
+
+    const p2pSource: Obligation = {
+      id: 'p2p-src',
+      categoryId: '',
+      subcategory: 'Sofía',
+      detail: 'iPhone',
+      totalAmountCents: toMoney(600000),
+      totalInstallments: 6,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(100000),
+      startDate: '2026-01-10',
+      dueDay: 10,
+      status: 'PENDING',
+      type: 'P2P_DEBT',
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyContactId: contact.id,
+        thirdPartyName: 'Sofía',
+        cardIssuer: 'CMR',
+        productDescription: 'iPhone',
+        baseInstallmentAmountCents: toMoney(100000),
+        totalMonthlyChargeCents: toMoney(100000),
+      },
+      createdAt: '',
+      updatedAt: '',
+    }
+
+    const onClose = vi.fn()
+    render(<ObligationFormModal obligationToClone={p2pSource} onClose={onClose} />)
+
+    expect(screen.getByDisplayValue('iPhone (Copia)')).toBeInTheDocument()
+
+    // Base installment two-way update
+    fireEvent.change(screen.getByLabelText(/Cuota Base Producto/i), { target: { value: '120000' } })
+    expect(screen.getByLabelText(/Monto Total Producto/i)).toHaveValue(720000)
+
+    // P2P paid/current/dueDay/startDate
+    fireEvent.change(screen.getByLabelText(/Cuotas Cobradas/i), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText(/Próxima Cuota/i), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText(/Día de Cobro/i), { target: { value: '15' } })
+    fireEvent.change(screen.getByLabelText(/Fecha Inicio/i), { target: { value: '2026-08-01' } })
+
+    // Open + Nuevo acreedor / persona and close
+    fireEvent.click(screen.getByRole('button', { name: /\+ Nuevo acreedor \/ persona/i }))
+    expect(screen.getByText('Registro de Personas y Acreedores')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    // Maintenance fee: FULL -> SPLIT_50_50 -> CUSTOM_AMOUNT
+    fireEvent.click(screen.getByLabelText(/Traspasar Mantención/i))
+    fireEvent.change(screen.getByLabelText(/Monto Mantención/i), { target: { value: '4000' } })
+    fireEvent.change(screen.getByLabelText(/Modo de cobro/i), { target: { value: 'SPLIT_50_50' } })
+    fireEvent.change(screen.getByLabelText(/Modo de cobro/i), { target: { value: 'CUSTOM_AMOUNT' } })
+    const customMaintInput = screen.getByText(/Monto personalizado a traspasar/i).closest('div')!
+      .parentElement!.querySelector('input')!
+    fireEvent.change(customMaintInput, { target: { value: '1500' } })
+
+    // Commission: SPREAD -> FIRST_INSTALLMENT_ONLY
+    fireEvent.click(screen.getByLabelText(/Traspasar Impuestos/i))
+    const commInput = screen.getByPlaceholderText('Ej. 6000')
+    fireEvent.change(commInput, { target: { value: '6000' } })
+    fireEvent.change(screen.getByLabelText(/Cómo cobrarlo/i), {
+      target: { value: 'FIRST_INSTALLMENT_ONLY' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clonar y Crear Obligación' }))
+    const cloned = Object.values(useObligationsStore.getState().obligations)[0]!
+    expect(cloned.p2pMetadata?.surcharges?.maintenanceSplitMode).toBe('CUSTOM_AMOUNT')
+    expect(cloned.p2pMetadata?.surcharges?.customMaintenanceCents).toBe(1500)
+    expect(cloned.p2pMetadata?.surcharges?.commissionCollectionMode).toBe('FIRST_INSTALLMENT_ONLY')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('infers P2P_DEBT type when source obligation lacks explicit type but has p2pMetadata', () => {
+    const contact = useObligationsStore.getState().addContact({ name: 'Sofía' })
+    const untypedP2p: Obligation = {
+      id: 'p2p-untyped',
+      categoryId: 'cat-bancos',
+      subcategory: 'Sofía',
+      detail: 'Auriculares',
+      totalAmountCents: toMoney(100000),
+      totalInstallments: 2,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(50000),
+      startDate: '2026-01-10',
+      dueDay: 10,
+      status: 'PENDING',
+      type: undefined as unknown as Obligation['type'],
+      p2pMetadata: {
+        role: 'LENT_MY_CARD',
+        thirdPartyContactId: contact.id,
+        thirdPartyName: 'Sofía',
+        productDescription: 'Auriculares',
+        baseInstallmentAmountCents: toMoney(50000),
+        totalMonthlyChargeCents: toMoney(50000),
+      },
+      createdAt: '',
+      updatedAt: '',
+    }
+    render(<ObligationFormModal obligationToEdit={untypedP2p} onClose={vi.fn()} />)
+    expect(screen.getByRole('button', { name: /Presté mi tarjeta/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('covers P2P variable schedule split equally, use sum as total (with/without principal), exceed banner, legacy select, and empty contact submit block', () => {
+    const onClose = vi.fn()
+    const { container, rerender } = render(<ObligationFormModal onClose={onClose} />)
+
+    // Switch to Entre Personas with zero contacts -> Registrar ahora opens modal
+    fireEvent.click(screen.getByRole('button', { name: /Entre Personas/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar ahora' }))
+    expect(screen.getByText('Registro de Personas y Acreedores')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    // Submitting P2P with no contact selected returns early
+    fireEvent.submit(container.querySelector('form')!)
+    expect(Object.keys(useObligationsStore.getState().obligations)).toHaveLength(0)
+
+    // Switch to Direct Loan Given -> Variable mode with total 0
+    fireEvent.click(screen.getByRole('button', { name: /Presté dinero/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Cuotas Variables/i }))
+    fireEvent.change(screen.getByLabelText(/Total Cuotas/i), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Cuota #1'), { target: { value: '100000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #2'), { target: { value: '100000' } })
+    fireEvent.change(screen.getByLabelText('Cuota #3'), { target: { value: '100000' } })
+
+    // Exceeds total (totalAmount = 0 < 300000) -> red banner + Usar suma como total (principalAmount === 0 branch)
+    expect(screen.getByText(/Excede por/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Usar suma como total' }))
+    expect(screen.getByLabelText(/Monto Total del Préstamo/i)).toHaveValue(300000)
+
+    // Change cuota #1 higher so it exceeds again, with principalAmount > 0 branch
+    fireEvent.change(screen.getByLabelText('Cuota #1'), { target: { value: '200000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar suma como total' }))
+    expect(screen.getByLabelText(/Monto Total del Préstamo/i)).toHaveValue(400000)
+
+    // Repartir en partes iguales & toggle back to FIXED
+    fireEvent.click(screen.getByRole('button', { name: 'Repartir en partes iguales' }))
+    fireEvent.click(screen.getByRole('button', { name: /Cuotas Fijas/i }))
+
+    // Legacy contact switch to registered contact and back to __LEGACY__
+    let cId = ''
+    act(() => {
+      cId = useObligationsStore.getState().addContact({ name: 'Otro' }).id
+    })
+    const legacyObl: Obligation = {
+      id: 'obl-leg-switch',
+      categoryId: '',
+      subcategory: 'Tío Memo',
+      detail: 'Préstamo',
+      totalAmountCents: toMoney(100000),
+      totalInstallments: 2,
+      currentInstallment: 1,
+      installmentAmountCents: toMoney(50000),
+      startDate: '2026-01-10',
+      dueDay: 10,
+      status: 'PENDING',
+      type: 'P2P_DEBT',
+      p2pMetadata: {
+        role: 'DIRECT_LOAN_TAKEN',
+        thirdPartyName: 'Tío Memo',
+        productDescription: 'Préstamo',
+        baseInstallmentAmountCents: toMoney(50000),
+        totalMonthlyChargeCents: toMoney(50000),
+      },
+      createdAt: '',
+      updatedAt: '',
+    }
+    rerender(<ObligationFormModal key="legacy-obl" obligationToEdit={legacyObl} onClose={onClose} />)
+    const sel = screen.getByLabelText('¿A quién le debes?')
+    fireEvent.change(sel, { target: { value: cId } })
+    expect(sel).toHaveValue(cId)
+    // Calling change with __LEGACY__ exercises the legacy branch in handler
+    fireEvent.change(sel, { target: { value: '__LEGACY__' } })
   })
 })

@@ -94,4 +94,69 @@ describe('PrivacyPolicyPage Component', () => {
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     document.body.removeChild(targetElem)
   })
+
+  it('handles clipboard error, missing onNavigateToTerms fallback, and inline/block markdown variants', async () => {
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    })
+
+    const { unmount } = render(<PrivacyPolicyPage onBack={mockOnBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /copiar enlace/i }))
+    await Promise.resolve()
+    expect(screen.queryByText('✓ Copiado')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /condiciones del servicio/i })[0]).toHaveAttribute(
+      'href',
+      '/terminos',
+    )
+    unmount()
+
+    // With onNavigateToTerms callback
+    const onTerms = vi.fn()
+    const { unmount: unmount2 } = render(
+      <PrivacyPolicyPage onBack={mockOnBack} onNavigateToTerms={onTerms} />,
+    )
+    fireEvent.click(screen.getAllByRole('button', { name: /condiciones del servicio/i })[0]!)
+    expect(onTerms).toHaveBeenCalledTimes(1)
+    unmount2()
+
+    // Verify fenced code block, danger quote, warning quote, ordered list, and inline link branches
+    vi.resetModules()
+    vi.doMock('../content/privacyPolicyContent', () => ({
+      PRIVACY_POLICY_MD: [
+        '# Titulo',
+        '## 1. Seccion',
+        'Texto con **negrita**, `codigo` y [enlace](https://example.com).',
+        '1. Item uno',
+        '```',
+        'const x = 1',
+        '```',
+        '> ⚠️ DECLARACIÓN EXPRESA de prueba',
+        '```',
+        'const y = 2',
+        '```',
+        '> 🚫 PROHIBICIÓN ESTRICTA de prueba',
+        '> cita normal',
+        '- Bullet',
+        '```',
+        'const z = 3',
+        '```',
+      ].join('\n'),
+    }))
+    try {
+      const { PrivacyPolicyPage: MockedPrivacy } = await import('./PrivacyPolicyPage')
+      render(<MockedPrivacy onBack={mockOnBack} />)
+      expect(screen.getByText('const x = 1')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'enlace' })).toHaveAttribute(
+        'href',
+        'https://example.com',
+      )
+      expect(screen.getByText(/DECLARACIÓN EXPRESA/i)).toBeInTheDocument()
+      expect(screen.getByText(/PROHIBICIÓN ESTRICTA/i)).toBeInTheDocument()
+    } finally {
+      vi.doUnmock('../content/privacyPolicyContent')
+      vi.resetModules()
+    }
+  })
 })

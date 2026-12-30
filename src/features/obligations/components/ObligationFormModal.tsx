@@ -525,7 +525,7 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
         dueDay: cleanDueDay,
         dueRule: resolvedDueRule,
         annualRatePercentage:
-          typeof annualRate === 'number' && !isNaN(annualRate) ? annualRate : undefined,
+          typeof annualRate === 'number' && !Number.isNaN(annualRate) ? annualRate : undefined,
         p2pMetadata: undefined,
       }
 
@@ -686,9 +686,9 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
 
           {/* Top Segmented Tabs */}
           <div className="px-5 sm:px-6 pt-4 pb-3 border-b border-slate-800/80 bg-slate-950/40">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            <p className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
               Tipo de Registro
-            </label>
+            </p>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -802,9 +802,9 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                 <div className="space-y-4">
                   {/* Expense Cadence Selector */}
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    <p className="block text-xs font-medium text-slate-300 mb-1.5">
                       Modalidad del Gasto
-                    </label>
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <button
                         type="button"
@@ -1343,9 +1343,9 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                   {/* P2P Sub-role Selector grouped by direction */}
                   <div className="space-y-2">
                     <div className="flex items-center h-6">
-                      <label className="block text-xs font-medium text-slate-300">
+                      <p className="block text-xs font-medium text-slate-300">
                         Situación con la persona
-                      </label>
+                      </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/20 space-y-2">
@@ -1996,11 +1996,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <div className="pl-6 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                             <div>
                               <div className="flex items-center h-5 mb-1">
-                                <label className="block text-[11px] text-slate-400">
+                                <label
+                                  htmlFor="p2p-maintenance-fee"
+                                  className="block text-[11px] text-slate-400"
+                                >
                                   Monto Mantención
                                 </label>
                               </div>
                               <input
+                                id="p2p-maintenance-fee"
                                 type="number"
                                 min={0}
                                 value={maintenanceFee || ''}
@@ -2010,11 +2014,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                             </div>
                             <div>
                               <div className="flex items-center h-5 mb-1">
-                                <label className="block text-[11px] text-slate-400">
+                                <label
+                                  htmlFor="p2p-maintenance-split-mode"
+                                  className="block text-[11px] text-slate-400"
+                                >
                                   Modo de cobro
                                 </label>
                               </div>
                               <select
+                                id="p2p-maintenance-split-mode"
                                 value={maintenanceSplitMode}
                                 onChange={e =>
                                   setMaintenanceSplitMode(e.target.value as MaintenanceSplitMode)
@@ -2034,11 +2042,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                             {maintenanceSplitMode === 'CUSTOM_AMOUNT' && (
                               <div className="sm:col-span-2">
                                 <div className="flex items-center h-5 mb-1">
-                                  <label className="block text-[11px] text-slate-400">
+                                  <label
+                                    htmlFor="p2p-custom-maintenance"
+                                    className="block text-[11px] text-slate-400"
+                                  >
                                     Monto personalizado a traspasar (CLP)
                                   </label>
                                 </div>
                                 <input
+                                  id="p2p-custom-maintenance"
                                   type="number"
                                   min={0}
                                   value={customMaintenance || ''}
@@ -2069,11 +2081,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                           <div className="pl-6 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                             <div>
                               <div className="flex items-center h-5 mb-1">
-                                <label className="block text-[11px] text-slate-400">
+                                <label
+                                  htmlFor="p2p-commission-amount"
+                                  className="block text-[11px] text-slate-400"
+                                >
                                   Total Comisión / Impuesto
                                 </label>
                               </div>
                               <input
+                                id="p2p-commission-amount"
                                 type="number"
                                 min={0}
                                 value={commissionAmount || ''}
@@ -2084,11 +2100,15 @@ export const ObligationFormModal: React.FC<ObligationFormProps> = ({
                             </div>
                             <div>
                               <div className="flex items-center h-5 mb-1">
-                                <label className="block text-[11px] text-slate-400">
+                                <label
+                                  htmlFor="p2p-commission-mode"
+                                  className="block text-[11px] text-slate-400"
+                                >
                                   Cómo cobrarlo
                                 </label>
                               </div>
                               <select
+                                id="p2p-commission-mode"
                                 value={commissionMode}
                                 onChange={e => setCommissionMode(e.target.value as CommissionMode)}
                                 className="w-full h-10 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs cursor-pointer"

@@ -1,11 +1,17 @@
 import { create } from 'zustand'
-import type { UserPreferences } from '@/shared/types/settings'
+import type { BudgetPeriodConfig, UserPreferences } from '@/shared/types/settings'
 import { useSyncStore } from '@/features/sync/store/syncSlice'
+
+export const DEFAULT_BUDGET_PERIOD: BudgetPeriodConfig = {
+  mode: 'CALENDAR_MONTH',
+  startDay: 1,
+}
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   currency: 'CLP',
   dateFormat: 'DD/MM/YYYY',
   theme: 'dark',
+  budgetPeriod: DEFAULT_BUDGET_PERIOD,
   updatedAt: new Date().toISOString(),
 }
 
@@ -28,6 +34,7 @@ export const useSettingsStore = create<SettingsState>(set => ({
       preferences: {
         ...preferences,
         currency: 'CLP',
+        budgetPeriod: preferences.budgetPeriod ?? DEFAULT_BUDGET_PERIOD,
       },
       isLoaded: true,
     })

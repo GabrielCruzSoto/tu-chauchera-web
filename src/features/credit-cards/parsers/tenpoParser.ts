@@ -1,5 +1,6 @@
 import { toMoney, type Money } from '@/shared/types/money'
 import type { ParsedStatementTransaction, ParsedStatementResult } from './falabellaParser'
+import { stripTrailingPercentTag, trimEdgeSymbols } from './textSanitizers'
 
 /**
  * Parses raw text extracted from a Tenpo credit card account statement (PDF or text).
@@ -49,8 +50,8 @@ export function parseTenpoStatementText(rawText: string): ParsedStatementResult 
     if (line.includes('Monto Total Facturado')) {
       const m = (line + ' ' + nextLine).match(/\$\s*([\d.]+)/)
       if (m?.[1]) {
-        const val = parseInt(m[1].replace(/\./g, ''), 10)
-        if (!isNaN(val)) {
+        const val = Number.parseInt(m[1].replace(/\./g, ''), 10)
+        if (!Number.isNaN(val)) {
           totalBilledCents = toMoney(val)
         }
       }
@@ -137,13 +138,13 @@ export function parseTenpoStatementText(rawText: string): ParsedStatementResult 
 
     if (standardMatch) {
       plasticType = standardMatch[1]
-      const montoOp = parseInt((standardMatch[2] ?? '').replace(/\./g, ''), 10)
-      const montoTotal = parseInt((standardMatch[3] ?? '').replace(/\./g, ''), 10)
+      const montoOp = Number.parseInt((standardMatch[2] ?? '').replace(/\./g, ''), 10)
+      const montoTotal = Number.parseInt((standardMatch[3] ?? '').replace(/\./g, ''), 10)
       const cuotaStr = standardMatch[4] ?? '00/00'
 
       const [cCurStr, cTotStr] = cuotaStr.split('/')
-      const cCur = parseInt(cCurStr ?? '0', 10)
-      const cTot = parseInt(cTotStr ?? '0', 10)
+      const cCur = Number.parseInt(cCurStr ?? '0', 10)
+      const cTot = Number.parseInt(cTotStr ?? '0', 10)
 
       if (cTot === 0 || (cCur === 1 && cTot === 1)) {
         currentInstallment = 1
@@ -165,11 +166,11 @@ export function parseTenpoStatementText(rawText: string): ParsedStatementResult 
       if (amountMatches.length === 0) continue
 
       const lastAmountStr = amountMatches[amountMatches.length - 1]?.[1] ?? '0'
-      amountCents = parseInt(lastAmountStr.replace(/\./g, ''), 10)
+      amountCents = Number.parseInt(lastAmountStr.replace(/\./g, ''), 10)
 
       if (instMatch?.[1] && instMatch[2]) {
-        const cCur = parseInt(instMatch[1], 10)
-        const cTot = parseInt(instMatch[2], 10)
+        const cCur = Number.parseInt(instMatch[1], 10)
+        const cTot = Number.parseInt(instMatch[2], 10)
         if (cTot === 0 || (cCur === 1 && cTot === 1)) {
           currentInstallment = 1
           totalInstallments = 1
@@ -184,13 +185,10 @@ export function parseTenpoStatementText(rawText: string): ParsedStatementResult 
       description = combined.substring(descStart, descEnd).trim()
     }
 
-    if (isNaN(amountCents) || amountCents <= 0) continue
+    if (Number.isNaN(amountCents) || amountCents <= 0) continue
 
     // Clean up merchant description: remove interest percentage tag like "(3,20%)" or "(0,00%)"
-    description = description
-      .replace(/\s*\(\d+,\d+%\)$/, '')
-      .replace(/^[$\s-]+/, '')
-      .replace(/[$\s-]+$/, '')
+    description = trimEdgeSymbols(stripTrailingPercentTag(description))
       .replace(/\s{2,}/g, ' ')
       .trim()
 
@@ -212,8 +210,8 @@ export function parseTenpoStatementText(rawText: string): ParsedStatementResult 
     let firstInstallmentPeriod: string | undefined = undefined
     if (dueDate) {
       const [dueYStr = '2026', dueMStr = '01'] = dueDate.split('-')
-      const dueY = parseInt(dueYStr, 10)
-      const dueM = parseInt(dueMStr, 10)
+      const dueY = Number.parseInt(dueYStr, 10)
+      const dueM = Number.parseInt(dueMStr, 10)
 
       if (totalInstallments > 1) {
         let startYear = dueY

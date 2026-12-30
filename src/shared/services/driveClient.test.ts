@@ -193,4 +193,139 @@ describe('DriveClient', () => {
       expect(isDriveStorageQuotaError(undefined)).toBe(false)
     })
   })
+
+  describe('additional HTTP operations and error paths', () => {
+    it('throws when findFileId returns non-ok and returns null when empty', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('err', { status: 500, statusText: 'Server Error' }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+
+      await expect(driveClient.findFileId('a.enc')).rejects.toThrow(
+        'Failed to query Drive for file a.enc: 500 Server Error',
+      )
+      await expect(driveClient.findFileId('b.enc')).resolves.toBeNull()
+    })
+
+    it('creates and updates binary files and caches newly created file ID', async () => {
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'new-id-1' }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'new-id-1' }), { status: 200 }))
+
+      const buf = new TextEncoder().encode('hello').buffer
+      const createdId = await driveClient.writeDomain('obligations', buf)
+      expect(createdId).toBe('new-id-1')
+
+      const updatedId = await driveClient.writeDomain('obligations', buf)
+      expect(updatedId).toBe('new-id-1')
+      expect(fetchSpy).toHaveBeenCalledTimes(3)
+    })
+
+    it('handles non-JSON quota error text, flat JSON quota reason, and update HTTP failure', async () => {
+      const buf = new TextEncoder().encode('x').buffer
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response('plain text storageQuotaExceeded', { status: 403, statusText: 'Forbidden' }),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ reason: 'storageQuotaExceeded' }), {
+            status: 403,
+            statusText: 'Forbidden',
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ files: [{ id: 'eid', name: 'u.enc' }] }), { status: 200 }),
+        )
+        .mockResolvedValueOnce(new Response('bad', { status: 502, statusText: 'Bad Gateway' }))
+
+      await expect(driveClient.uploadBinaryFile('plain.enc', buf)).rejects.toThrow(
+        DriveStorageQuotaError,
+      )
+      await expect(driveClient.uploadBinaryFile('flat.enc', buf)).rejects.toThrow(
+        DriveStorageQuotaError,
+      )
+      await expect(driveClient.uploadBinaryFile('u.enc', buf)).rejects.toThrow(
+        'Failed to update Drive file u.enc: 502 Bad Gateway',
+      )
+    })
+
+    it('handles downloadBinaryFile missing, 404, 500, and 200 via readDomain', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ files: [{ id: 'd1', name: 'incomes.enc' }] }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response('err', { status: 500, statusText: 'Boom' }))
+        .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
+
+      expect(await driveClient.readDomain('categories')).toBeNull()
+      expect(await driveClient.readDomain('incomes')).toBeNull()
+      await expect(driveClient.readDomain('incomes')).rejects.toThrow(
+        'Failed to download Drive file incomes.enc: 500 Boom',
+      )
+      const data = await driveClient.readDomain('incomes')
+      expect(data?.byteLength).toBe(3)
+    })
+
+    it('handles deleteFile 404 and non-ok error', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response('fail', { status: 500, statusText: 'Err' }))
+
+      await expect(driveClient.deleteFile('gone')).resolves.toBeUndefined()
+      await expect(driveClient.deleteFile('bad')).rejects.toThrow(
+        'Failed to delete Drive file bad: 500 Err',
+      )
+    })
+
+    it('handles getStorageStats error and missing optional fields', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('nope', { status: 500, statusText: 'Err' }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ files: [{ id: 'f1', name: 'a.enc' }] }), { status: 200 }),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+
+      await expect(driveClient.getStorageStats()).rejects.toThrow(
+        'Failed to retrieve storage stats from Drive: 500 Err',
+      )
+      const stats1 = await driveClient.getStorageStats()
+      expect(stats1.totalBytes).toBe(0)
+      expect(stats1.files[0]?.sizeBytes).toBe(0)
+      const stats2 = await driveClient.getStorageStats()
+      expect(stats2.files).toEqual([])
+    })
+
+    it('handles readMeta missing, 404, 500, and writeMeta', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ files: [{ id: 'm1', name: 'meta.json' }] }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response('err', { status: 500, statusText: 'Err' }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'm1' }), { status: 200 }))
+
+      expect(await driveClient.readMeta()).toBeNull()
+      expect(await driveClient.readMeta()).toBeNull()
+      await expect(driveClient.readMeta()).rejects.toThrow('Failed to read meta.json: 500 Err')
+
+      const meta: SyncMeta = {
+        version: 1,
+        lastSyncedAt: '2026-01-01T00:00:00Z',
+        driveFileIds: {},
+        pendingChanges: false,
+        schemaVersion: '1.0.0',
+      }
+      expect(await driveClient.writeMeta(meta)).toBe('m1')
+    })
+  })
 })
